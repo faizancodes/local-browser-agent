@@ -1,0 +1,12 @@
+node_modules/
+results/*
+!results/summary.md
+!results/summary.json
+.env
+.env.*
+!.env.example
+*.log
+.venv/
+__pycache__/
+bin/
+.DS_Store

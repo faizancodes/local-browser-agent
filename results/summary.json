@@ -1,0 +1,1384 @@
+{
+  "method": {
+    "source": "per-task result lines of the benchmark run logs (PASS|fail <task> <brain> steps=N Xs)",
+    "local": "brain q35-adv25 (the `best` config), Qwen3.6-35B-A3B 4-bit on mlx_lm.server",
+    "cloud": "brain cloud-gpt-6-luna (the `cloud` config)",
+    "latest_run": "when a task ran more than once for a brain, its latest run counts",
+    "paired": "pass counts and medians are over the tasks both brains ran",
+    "every_run": "local_every_run / cloud_every_run count every counted run of those tasks, repeats included",
+    "lineage": "each q35-adv* config, latest run per kept task it ran; the configs ran different subsets, so rows are not directly comparable",
+    "excluded_tasks": "tasks from the original suites that are tied to one region (its government, law and history sites, or a place there named in a task or check) are left out everywhere",
+    "excluded_region_tasks": 85,
+    "excluded_runs_model_service_errors": {
+      "local": 1,
+      "cloud": 2
+    },
+    "runs_counted": {
+      "local": 380,
+      "cloud": 490
+    },
+    "network": "most runs were made with AGENT_NETWORK=1"
+  },
+  "by_suite": {
+    "lookups1": {
+      "tasks_in_suite": 20,
+      "paired_tasks": 20,
+      "local_q35_adv25": {
+        "tasks": 20,
+        "pass": 16,
+        "median_steps": 2.0,
+        "median_secs": 32.8
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 20,
+        "pass": 19,
+        "median_steps": 3.0,
+        "median_secs": 18.0
+      },
+      "local_every_run": {
+        "runs": 26,
+        "pass": 18
+      },
+      "cloud_every_run": {
+        "runs": 20,
+        "pass": 19
+      }
+    },
+    "lookups2": {
+      "tasks_in_suite": 20,
+      "paired_tasks": 20,
+      "local_q35_adv25": {
+        "tasks": 20,
+        "pass": 17,
+        "median_steps": 2.0,
+        "median_secs": 29.8
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 20,
+        "pass": 19,
+        "median_steps": 3.0,
+        "median_secs": 19.2
+      },
+      "local_every_run": {
+        "runs": 20,
+        "pass": 17
+      },
+      "cloud_every_run": {
+        "runs": 20,
+        "pass": 19
+      }
+    },
+    "widgets1": {
+      "tasks_in_suite": 12,
+      "paired_tasks": 12,
+      "local_q35_adv25": {
+        "tasks": 12,
+        "pass": 11,
+        "median_steps": 3.0,
+        "median_secs": 35.6
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 12,
+        "pass": 10,
+        "median_steps": 9.5,
+        "median_secs": 37.5
+      },
+      "local_every_run": {
+        "runs": 24,
+        "pass": 15
+      },
+      "cloud_every_run": {
+        "runs": 12,
+        "pass": 10
+      }
+    },
+    "widgets2": {
+      "tasks_in_suite": 12,
+      "paired_tasks": 12,
+      "local_q35_adv25": {
+        "tasks": 12,
+        "pass": 7,
+        "median_steps": 9.5,
+        "median_secs": 104.8
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 12,
+        "pass": 10,
+        "median_steps": 8.5,
+        "median_secs": 33.2
+      },
+      "local_every_run": {
+        "runs": 48,
+        "pass": 23
+      },
+      "cloud_every_run": {
+        "runs": 12,
+        "pass": 10
+      }
+    },
+    "widgets3": {
+      "tasks_in_suite": 11,
+      "paired_tasks": 11,
+      "local_q35_adv25": {
+        "tasks": 11,
+        "pass": 7,
+        "median_steps": 3,
+        "median_secs": 32.7
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 11,
+        "pass": 9,
+        "median_steps": 8,
+        "median_secs": 33.8
+      },
+      "local_every_run": {
+        "runs": 22,
+        "pass": 13
+      },
+      "cloud_every_run": {
+        "runs": 11,
+        "pass": 9
+      }
+    },
+    "widgets4": {
+      "tasks_in_suite": 10,
+      "paired_tasks": 10,
+      "local_q35_adv25": {
+        "tasks": 10,
+        "pass": 6,
+        "median_steps": 2.5,
+        "median_secs": 42.0
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 10,
+        "pass": 7,
+        "median_steps": 12.5,
+        "median_secs": 49.9
+      },
+      "local_every_run": {
+        "runs": 14,
+        "pass": 9
+      },
+      "cloud_every_run": {
+        "runs": 10,
+        "pass": 7
+      }
+    },
+    "forms": {
+      "tasks_in_suite": 25,
+      "paired_tasks": 0,
+      "local_q35_adv25": {
+        "tasks": 0,
+        "pass": 0,
+        "median_steps": null,
+        "median_secs": null
+      },
+      "cloud_gpt_6_luna": {
+        "tasks": 0,
+        "pass": 0,
+        "median_steps": null,
+        "median_secs": null
+      },
+      "local_every_run": {
+        "runs": 0,
+        "pass": 0
+      },
+      "cloud_every_run": {
+        "runs": 0,
+        "pass": 0
+      }
+    }
+  },
+  "kept_total": {
+    "tasks_in_suite": 110,
+    "paired_tasks": 85,
+    "local_q35_adv25": {
+      "tasks": 85,
+      "pass": 64,
+      "median_steps": 3,
+      "median_secs": 40.7
+    },
+    "cloud_gpt_6_luna": {
+      "tasks": 85,
+      "pass": 74,
+      "median_steps": 7,
+      "median_secs": 27.2
+    },
+    "local_every_run": {
+      "runs": 154,
+      "pass": 95
+    },
+    "cloud_every_run": {
+      "runs": 85,
+      "pass": 74
+    }
+  },
+  "overall": {
+    "paired_tasks": 194,
+    "local_q35_adv25": {
+      "tasks": 194,
+      "pass": 120,
+      "median_steps": 4.0,
+      "median_secs": 45.2
+    },
+    "cloud_gpt_6_luna": {
+      "tasks": 194,
+      "pass": 157,
+      "median_steps": 8.0,
+      "median_secs": 33.5
+    },
+    "local_every_run": {
+      "runs": 380,
+      "pass": 191
+    },
+    "cloud_every_run": {
+      "runs": 194,
+      "pass": 157
+    }
+  },
+  "tasks": {
+    "h18-aberdeen-history": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 20.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 11.3
+      }
+    },
+    "h18-baa-about": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 24.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 13.8
+      }
+    },
+    "h18-bakita-kuhusu": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 3,
+        "secs": 54.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 16.8
+      }
+    },
+    "h18-bas-istoriia": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 50.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 18.9
+      }
+    },
+    "h18-bnc-cronologia": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 14,
+        "secs": 101.8
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 16.3
+      }
+    },
+    "h18-bpl-history": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 4,
+        "secs": 23.0
+      }
+    },
+    "h18-dbp-pengenalan": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 41.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 35.0
+      }
+    },
+    "h18-euskaltzaindia-historia": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 4,
+        "secs": 75.8
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 5,
+        "secs": 26.7
+      }
+    },
+    "h18-glamarchives-cbam": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 14.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 2,
+        "secs": 39.2
+      }
+    },
+    "h18-ju-about": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 4,
+        "secs": 65.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 17.2
+      }
+    },
+    "h18-lilypond-authors": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 9.1
+      }
+    },
+    "h18-lnob-vesture": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 8,
+        "secs": 107.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 15,
+        "secs": 68.5
+      }
+    },
+    "h18-metie-history": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 15.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 66.6
+      }
+    },
+    "h18-naoj-history": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 3,
+        "secs": 33.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 8,
+        "secs": 36.4
+      }
+    },
+    "h18-nbs-zgrada": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 39.7
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 21.1
+      }
+    },
+    "h18-rag-historia": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 2,
+        "secs": 31.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 12.5
+      }
+    },
+    "h18-rothamsted-history": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 16.3
+      }
+    },
+    "h18-sbpc-historia": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 24.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 11.7
+      }
+    },
+    "h18-tg4-buneolas": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 4,
+        "secs": 53.8
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 9.2
+      }
+    },
+    "h18-wat-inleiding": {
+      "suite": "lookups1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 32.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 12,
+        "secs": 50.7
+      }
+    },
+    "h19-aal-historia": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 185.6
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 20,
+        "secs": 99.8
+      }
+    },
+    "h19-akadeemia-ajalugu": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 59.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 12.9
+      }
+    },
+    "h19-astro-historia": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 2,
+        "secs": 22.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 23.8
+      }
+    },
+    "h19-asu-historie": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 16.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 11.6
+      }
+    },
+    "h19-athens-istoriko": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 12,
+        "secs": 286.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 20,
+        "secs": 82.3
+      }
+    },
+    "h19-hacettepe-tarihce": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 5,
+        "secs": 63.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 24.2
+      }
+    },
+    "h19-israel-academy": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 8,
+        "secs": 124.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 20.4
+      }
+    },
+    "h19-kebunraya-tentang": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 13.4
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 12,
+        "secs": 44.8
+      }
+    },
+    "h19-krita-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 12.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 9.3
+      }
+    },
+    "h19-kyujanggak-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 6,
+        "secs": 62.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 18.3
+      }
+    },
+    "h19-lindahall-story": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 11.9
+      }
+    },
+    "h19-lki-istorija": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 7,
+        "secs": 58.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 20.7
+      }
+    },
+    "h19-ncl-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 63.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 16.4
+      }
+    },
+    "h19-octave-about": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 12.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 8.3
+      }
+    },
+    "h19-orst-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 37.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 7,
+        "secs": 35.0
+      }
+    },
+    "h19-roe-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 15.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 10.5
+      }
+    },
+    "h19-rss-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 5,
+        "secs": 40.7
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 3,
+        "secs": 13.8
+      }
+    },
+    "h19-sbcl-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 3,
+        "secs": 10.6
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 20.2
+      }
+    },
+    "h19-ursa-historia": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 19.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 17,
+        "secs": 65.9
+      }
+    },
+    "h19-weechat-history": {
+      "suite": "lookups2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 2,
+        "secs": 8.2
+      }
+    },
+    "h24-ark-select": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 30.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 20,
+        "secs": 100.8
+      }
+    },
+    "h24-coreui-multiselect": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 5,
+        "secs": 68.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 33.3
+      }
+    },
+    "h24-magicsuggest": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 49.7
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 16,
+        "secs": 59.9
+      }
+    },
+    "h24-mantine-multiselect": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 37.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 8,
+        "secs": 62.7
+      }
+    },
+    "h24-modernize-select2": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 31.4
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 10,
+        "secs": 41.8
+      }
+    },
+    "h24-multiple-select": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 11.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 5,
+        "secs": 15.8
+      }
+    },
+    "h24-naive-select": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 212.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 7,
+        "secs": 22.8
+      }
+    },
+    "h24-primeng-multiselect": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 11,
+        "secs": 152.6
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 9,
+        "secs": 26.9
+      }
+    },
+    "h24-shoelace-select": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 25.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 14,
+        "secs": 53.6
+      }
+    },
+    "h24-softui-choices": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 19,
+        "secs": 106.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 4,
+        "secs": 11.4
+      }
+    },
+    "h24-tailadmin-alpine": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 25.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 48.7
+      }
+    },
+    "h24-virtual-select": {
+      "suite": "widgets1",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 33.4
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 7,
+        "secs": 21.4
+      }
+    },
+    "h26-bits-select": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 63.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 12,
+        "secs": 64.6
+      }
+    },
+    "h26-devextreme-tagbox": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 195.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 9,
+        "secs": 28.3
+      }
+    },
+    "h26-ember-power-select": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 12,
+        "secs": 276.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 25.6
+      }
+    },
+    "h26-jsuites-dropdown": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 16,
+        "secs": 472.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 15.4
+      }
+    },
+    "h26-melt-select": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 41.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 8,
+        "secs": 21.1
+      }
+    },
+    "h26-oruga-taginput": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 16,
+        "secs": 68.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 8,
+        "secs": 30.3
+      }
+    },
+    "h26-preline-select": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 17,
+        "secs": 160.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 13,
+        "secs": 95.3
+      }
+    },
+    "h26-smart-dropdownlist": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 75.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 18,
+        "secs": 71.4
+      }
+    },
+    "h26-taggle-tags": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 345.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 9,
+        "secs": 47.4
+      }
+    },
+    "h26-tagin-tags": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 134.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 3,
+        "secs": 11.2
+      }
+    },
+    "h26-taiga-select": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 35.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 36.1
+      }
+    },
+    "h26-wijmo-combobox": {
+      "suite": "widgets2",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 7,
+        "secs": 72.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 5,
+        "secs": 53.0
+      }
+    },
+    "h30-baseui-select": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 3,
+        "secs": 99.6
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 7,
+        "secs": 33.8
+      }
+    },
+    "h30-framework7-smartselect": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 4,
+        "secs": 24.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 32.5
+      }
+    },
+    "h30-ix-select": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 150.8
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 8,
+        "secs": 44.3
+      }
+    },
+    "h30-jquery-multiselect": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 18.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 17.0
+      }
+    },
+    "h30-lion-combobox": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 48.5
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 20,
+        "secs": 64.2
+      }
+    },
+    "h30-material-select": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 16,
+        "secs": 75.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 8,
+        "secs": 26.3
+      }
+    },
+    "h30-multiselect-dropdown": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 8.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 8,
+        "secs": 53.0
+      }
+    },
+    "h30-porsche-multiselect": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 2,
+        "secs": 25.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 11,
+        "secs": 61.6
+      }
+    },
+    "h30-qooxdoo-selectbox": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 4,
+        "secs": 19.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 45.2
+      }
+    },
+    "h30-react-widgets": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 38.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 10,
+        "secs": 27.2
+      }
+    },
+    "h30-salt-dropdown": {
+      "suite": "widgets3",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 32.7
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 9,
+        "secs": 23.4
+      }
+    },
+    "h31-atlaskit-select": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 41.1
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 15,
+        "secs": 56.2
+      }
+    },
+    "h31-calcite-combobox": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 12,
+        "secs": 86.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 7,
+        "secs": 36.7
+      }
+    },
+    "h31-dojo-filteringselect": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 10,
+        "secs": 48.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 15,
+        "secs": 79.6
+      }
+    },
+    "h31-flowbite-svelte-multiselect": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 22.4
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 6,
+        "secs": 19.2
+      }
+    },
+    "h31-gravity-select": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 42.9
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 9,
+        "secs": 54.7
+      }
+    },
+    "h31-redhat-select": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 3,
+        "secs": 26.4
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 8,
+        "secs": 53.0
+      }
+    },
+    "h31-select-picker": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 5,
+        "secs": 23.2
+      },
+      "cloud_gpt_6_luna": {
+        "pass": true,
+        "steps": 15,
+        "secs": 45.3
+      }
+    },
+    "h31-spectrum-picker": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": false,
+        "steps": 20,
+        "secs": 95.3
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 12,
+        "secs": 46.8
+      }
+    },
+    "h31-tail-select": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 88.0
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 13,
+        "secs": 41.4
+      }
+    },
+    "h31-vanillaselectbox": {
+      "suite": "widgets4",
+      "local_q35_adv25": {
+        "pass": true,
+        "steps": 2,
+        "secs": 19.7
+      },
+      "cloud_gpt_6_luna": {
+        "pass": false,
+        "steps": 20,
+        "secs": 92.0
+      }
+    }
+  },
+  "lineage": {
+    "q35-adv23": {
+      "tasks": 20,
+      "pass": 15,
+      "median_steps": 2.0,
+      "median_secs": 32.2
+    },
+    "q35-adv25": {
+      "tasks": 85,
+      "pass": 64,
+      "median_steps": 3,
+      "median_secs": 40.7
+    },
+    "q35-adv26": {
+      "tasks": 12,
+      "pass": 6,
+      "median_steps": 9.0,
+      "median_secs": 128.4
+    },
+    "q35-adv28": {
+      "tasks": 24,
+      "pass": 13,
+      "median_steps": 5.5,
+      "median_secs": 69.6
+    },
+    "q35-adv29": {
+      "tasks": 24,
+      "pass": 4,
+      "median_steps": 14.5,
+      "median_secs": 95.2
+    },
+    "q35-adv30": {
+      "tasks": 15,
+      "pass": 10,
+      "median_steps": 3,
+      "median_secs": 73.6
+    }
+  }
+}
