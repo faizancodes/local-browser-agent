@@ -7,6 +7,7 @@ results/*
 !.env.example
 *.log
 .venv/
+models/
 __pycache__/
 bin/
 .DS_Store

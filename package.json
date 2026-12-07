@@ -11,8 +11,11 @@
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "doctor": "tsx --env-file-if-exists=.env scripts/doctor.ts",
+    "serve": "tsx scripts/serve.ts",
+    "quantize": ".venv/bin/python scripts/quantize.py",
     "bench": "tsx --env-file-if-exists=.env run.ts",
     "bench:list": "tsx --env-file-if-exists=.env run.ts --list",
+    "compare": "tsx --env-file-if-exists=.env scripts/compare.ts",
     "task": "tsx --env-file-if-exists=.env run.ts",
     "smoke": "tsx scripts/smoke.ts",
     "summary": "tsx --env-file-if-exists=.env scripts/summary.ts",

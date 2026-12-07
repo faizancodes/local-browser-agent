@@ -54,6 +54,7 @@ export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Us
       max_tokens: opts.maxTokens ?? 2000,
       temperature: opts.temperature ?? 0,
       ...(opts.stop ? { stop: opts.stop } : {}),
+      think: Boolean(opts.thinking),
       chat_template_kwargs: { enable_thinking: Boolean(opts.thinking) },
     }),
     signal: AbortSignal.timeout(300_000),

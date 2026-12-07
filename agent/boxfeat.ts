@@ -7,21 +7,25 @@ export const TAGS = ['DIV', 'SPAN', 'INPUT', 'BUTTON', 'SELECT', 'UL', 'LI', 'A'
 export const ROLES = ['combobox', 'listbox', 'button', 'textbox', 'option', 'menu', 'tab', 'link']
 
 export const BOX_FEATURES = `((words, tags, roles) => {
-  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' }
-  const bordered = (x) => { const s = getComputedStyle(x); return ['Top', 'Right', 'Bottom', 'Left'].filter((d) => parseFloat(s['border' + d + 'Width']) >= 1 && !/rgba\\(.*, 0\\)|transparent/.test(s['border' + d + 'Color'])).length }
+  const vis = (e, s) => { const r = e.getBoundingClientRect(); s = s || getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' }
+  const bordered = (s) => ['Top', 'Right', 'Bottom', 'Left'].filter((d) => parseFloat(s['border' + d + 'Width']) >= 1 && !/rgba\\(.*, 0\\)|transparent/.test(s['border' + d + 'Color'])).length
   const bg = (x) => getComputedStyle(x).backgroundColor
   const cands = []
-  for (const e of document.querySelectorAll('body *')) {
-    if (/^(SCRIPT|STYLE|SVG|PATH|G|USE|I|B|EM|STRONG|BR|HR|IMG|OPTION|TEMPLATE|NOSCRIPT|IFRAME)$/i.test(e.tagName) || e.closest('svg')) continue
-    const r = e.getBoundingClientRect()
-    if (r.width < 30 || r.width > 1100 || r.height < 14 || r.height > 140) continue
-    if (!vis(e)) continue
-    cands.push(e)
-    if (cands.length >= 5000) break
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (cands.length >= 5000) return
+      if (e.shadowRoot) walk(e.shadowRoot)
+      if (/^(SCRIPT|STYLE|SVG|PATH|G|USE|I|B|EM|STRONG|BR|HR|IMG|OPTION|TEMPLATE|NOSCRIPT|IFRAME)$/i.test(e.tagName) || e.closest('svg')) continue
+      const r = e.getBoundingClientRect()
+      if (r.width < 30 || r.width > 1100 || r.height < 14 || r.height > 140) continue
+      const s = getComputedStyle(e)
+      if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') continue
+      cands.push([e, r, s])
+    }
   }
+  if (document.body) walk(document.body)
   const rows = []
-  for (const e of cands) {
-    const r = e.getBoundingClientRect(), s = getComputedStyle(e)
+  for (const [e, r, s] of cands) {
     const cls = (String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className) + ' ' + (e.id || '')).toLowerCase()
     const p = e.parentElement, pcls = p ? String(p.className && p.className.baseVal !== undefined ? p.className.baseVal : p.className).toLowerCase() : ''
     const role = (e.getAttribute('role') || '').toLowerCase()
@@ -48,7 +52,7 @@ export const BOX_FEATURES = `((words, tags, roles) => {
     const sameAsParent = p ? (() => { const q = p.getBoundingClientRect(); return Math.abs(q.width - r.width) < 3 && Math.abs(q.height - r.height) < 3 ? 1 : 0 })() : 0
     const f = [
       r.width, r.height, Math.log((r.width + 1) / (r.height + 1)), r.left / Math.max(1, innerWidth),
-      bordered(e), s.boxShadow && s.boxShadow !== 'none' ? 1 : 0, parseFloat(s.borderTopLeftRadius) > 0 ? 1 : 0, p && bg(e) !== bg(p) && !/rgba\\(.*, 0\\)|transparent/.test(bg(e)) ? 1 : 0,
+      bordered(s), s.boxShadow && s.boxShadow !== 'none' ? 1 : 0, parseFloat(s.borderTopLeftRadius) > 0 ? 1 : 0, p && s.backgroundColor !== bg(p) && !/rgba\\(.*, 0\\)|transparent/.test(s.backgroundColor) ? 1 : 0,
       s.cursor === 'pointer' ? 1 : 0, e.hasAttribute('tabindex') ? 1 : 0, e.hasAttribute('aria-haspopup') ? 1 : 0, e.hasAttribute('aria-expanded') ? 1 : 0, e.hasAttribute('aria-controls') || e.hasAttribute('aria-owns') ? 1 : 0,
       e.querySelector('[role=combobox], [aria-haspopup]') ? 1 : 0, e.closest('[role=combobox]') && e.getAttribute('role') !== 'combobox' ? 1 : 0,
       ins.length, visIns.length, visIns.filter((i) => i.readOnly).length, ins.filter((i) => i.type === 'hidden' || !vis(i)).length, e.querySelector('select') ? 1 : 0,

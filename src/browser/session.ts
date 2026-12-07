@@ -14,34 +14,28 @@ const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.internal|.*\.local|127\.\d+\
 // Ads, analytics and trackers: they slow pages down and do nothing for a task
 const TRACKERS = /(^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|facebook\.net|connect\.facebook\.net|hotjar\.com|clarity\.ms|mc\.yandex\.ru|mc\.yandex\.com|top-fwz1\.mail\.ru|counter\.yadro\.ru|criteo\.(com|net)|taboola\.com|outbrain\.com|scorecardresearch\.com|quantserve\.com|amazon-adsystem\.com|adnxs\.com|segment\.(io|com)|mixpanel\.com|fullstory\.com|intercomcdn\.com|tiktok\.com\/i18n\/pixel|analytics\.tiktok\.com|bat\.bing\.com|ads\.linkedin\.com|snap\.licdn\.com)$/i
 
-function launch(): Promise<Browser> {
+function launch(cdpPort?: number): Promise<Browser> {
   return chromium.launch({
     channel: 'chromium', // the real new-headless Chrome, not the headless shell
     ...(config.proxy ? { proxy: { server: config.proxy } } : {}),
-    // through the proxy too: Chromium otherwise sends localhost straight past it
-    args: ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check', ...(config.proxy ? ['--proxy-bypass-list=<-loopback>'] : [])],
+    // --disable-gpu keeps Chromium from competing with local LLMs (Ollama / MLX) for Metal unified GPU memory
+    args: [
+      '--disable-blink-features=AutomationControlled',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--disable-extensions',
+      '--no-first-run',
+      '--no-default-browser-check',
+      ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`] : []),
+      ...(config.proxy ? ['--proxy-bypass-list=<-loopback>'] : []),
+    ],
   })
-}
-
-// One Chromium kept started and unused, so a run doesn't wait about a second for one to launch.
-// Each run still gets its own browser process, never one another run has used.
-let spare: Promise<Browser> | null = null
-
-function warmUp() {
-  if (!spare) spare = launch().catch(() => null as unknown as Browser)
-}
-
-async function takeBrowser(): Promise<Browser> {
-  // claimed before waiting for it: two runs opening at once must never both get it
-  const mine = spare
-  spare = null
-  warmUp()
-  const ready = mine ? await mine : null
-  return ready?.isConnected() ? ready : launch()
 }
 
 export interface SessionInfo {
   allowedSites: string[]
+  /** Optional Chrome DevTools Protocol port (for external CLI agents driving Chromium via agent-browser). */
+  cdpPort?: number
 }
 
 export class Session {
@@ -69,7 +63,7 @@ export class Session {
   ) {}
 
   static async open(info: SessionInfo): Promise<Session> {
-    const browser = await takeBrowser()
+    const browser = await launch(info.cdpPort)
     const context = await browser.newContext({
       // the browser's own user agent says HeadlessChrome, which some sites answer with 403
       userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version().split('.')[0]}.0.0.0 Safari/537.36`,

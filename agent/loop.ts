@@ -6,6 +6,7 @@ import { snapshot } from '../src/browser/snapshot.ts'
 import { runActions, settle, type PageOps } from '../src/browser/actions.ts'
 import type { ActionRecord, AgentAction } from '../src/types.ts'
 import type { Task } from '../tasks/types.ts'
+import { invalidateFields } from './form.ts'
 
 export interface Obs {
   task: string
@@ -18,7 +19,8 @@ export interface Obs {
   page: string // the element list
   hiddenAbove: number
   hiddenBelow: number
-  shot: Buffer | null // a screenshot, when the page is new to the agent or something failed
+  shot: Buffer | null // a screenshot, when the brain requests eager screenshots
+  getShot: () => Promise<Buffer | null> // lazy screenshot capture (e.g. only when OCR fallback triggers)
   history: string[]
   memory: string
   lastResults: string
@@ -45,6 +47,7 @@ export interface Decision {
 export interface Brain {
   name: string
   snapChars?: number // the element list's budget, when not the default one
+  needsScreenshot?: boolean // false for text-only brains that only capture lazily on demand (default: true)
   decide(o: Obs, u: Usage): Promise<Decision>
   // the answer to an instruction from the page's text
   extract(instruction: string, text: string, url: string, u: Usage): Promise<unknown>
@@ -96,6 +99,7 @@ export async function runTask(
   let memory = ''
   let lastResults = ''
   let seenUrl = ''
+  let eagerFramesUrl = ''
   let failedLast = false
   let answer = ''
   let done = false
@@ -116,9 +120,12 @@ export async function runTask(
       const was = { ...times } // this step's seconds per part, for its log line
       t0 = Date.now()
       await settle(s)
-      // a frame loaded only once scrolled to is loaded now, so the snapshot holds it (set 30: Framework7's demo frame
-      // at the foot of its docs page; the model went looking for it elsewhere), in shadow roots too (set 31: Red Hat's demos)
-      if (await s.page.evaluate(`(() => { let k = 0; const st = [document]; while (st.length) { const r = st.pop(); for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IFRAME' && e.loading === 'lazy') { e.loading = 'eager'; k++ } if (e.shadowRoot) st.push(e.shadowRoot) } } return k })()`).catch(() => 0)) await s.page.waitForTimeout(1500)
+      // Eager-load lazy iframes once per URL (avoid walking every DOM + shadow node on every step)
+      const curUrl = s.page.url().split('#')[0]
+      if (curUrl !== eagerFramesUrl) {
+        eagerFramesUrl = curUrl
+        if (await s.page.evaluate(`(() => { let k = 0; const st = [document]; while (st.length) { const r = st.pop(); for (const e of r.querySelectorAll('*')) { if (e.tagName === 'IFRAME' && e.loading === 'lazy') { e.loading = 'eager'; k++ } if (e.shadowRoot) st.push(e.shadowRoot) } } return k })()`).catch(() => 0)) await s.page.waitForTimeout(1500)
+      }
       if (brain.prepare) await brain.prepare(s)
       lap('settle', t0)
       t0 = Date.now()
@@ -130,13 +137,20 @@ export async function runTask(
       })
       s.targets = snap.targets
       const url = s.page.url()
+      const wantEagerShot = brain.needsScreenshot !== false
       const look = s.wantsLook || url !== seenUrl || failedLast || snap.targets.size < 3 || snap.unnamedInView > 0
       s.wantsLook = false
       if (look) seenUrl = url
-      const shot = look ? await s.page.screenshot({ type: 'jpeg', quality: SHOT_QUALITY, timeout: 5_000 }).catch(() => null) : null
+      let cachedShot: Buffer | null | undefined = undefined
+      const getShot = async (): Promise<Buffer | null> => {
+        if (cachedShot !== undefined) return cachedShot
+        cachedShot = await s.page.screenshot({ type: 'jpeg', quality: SHOT_QUALITY, timeout: 5_000 }).catch(() => null)
+        return cachedShot
+      }
+      const shot = wantEagerShot && look ? await getShot() : null
       lap('snapshot', t0)
       // the page text without icon-font glyphs (private-use characters), which the model reads as noise
-      const o: Obs = { task: t.task, start: t.start, sites: t.sites, step: n, maxSteps, url, title: await s.page.title().catch(() => ''), page: snap.text.replace(/[\ue000-\uf8ff]/g, ''), hiddenAbove: snap.hiddenAbove, hiddenBelow: snap.hiddenBelow, shot, history, memory, lastResults, network: s.net ? s.net.sinceLastShown() : [], session: s }
+      const o: Obs = { task: t.task, start: t.start, sites: t.sites, step: n, maxSteps, url, title: await s.page.title().catch(() => ''), page: snap.text.replace(/[\ue000-\uf8ff]/g, ''), hiddenAbove: snap.hiddenAbove, hiddenBelow: snap.hiddenBelow, shot, getShot, history, memory, lastResults, network: s.net ? s.net.sinceLastShown() : [], session: s }
       t0 = Date.now()
       const callsBefore = usage.calls
       const d = await brain.decide(o, usage)
@@ -144,6 +158,7 @@ export async function runTask(
       t0 = Date.now()
       if (process.env.DEBUG_STACK) console.error(n, JSON.stringify(d.actions))
       const out = brain.act ? await brain.act(s, d.actions, ops) : await runActions(s, d.actions, ops)
+      invalidateFields(s.page)
       lap('act', t0)
       extracted.push(...out.extracted)
       memory = d.memory

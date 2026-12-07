@@ -31,12 +31,16 @@ const PAGES: Record<string, string> = {
 </form>
 <h2>Delivery</h2>
 <iframe src="/frame" title="Delivery" width="500" height="120"></iframe>
+<h2>Shadow widget</h2>
+<div id="shadow-host"></div>
 <script>
   const box = document.getElementById('color'), list = document.getElementById('color-list')
   box.addEventListener('click', () => { list.hidden = !list.hidden; box.setAttribute('aria-expanded', String(!list.hidden)) })
   for (const o of list.querySelectorAll('li')) o.addEventListener('click', () => {
     box.textContent = o.textContent; document.getElementById('color-value').value = o.textContent; list.hidden = true
   })
+  const sr = document.getElementById('shadow-host').attachShadow({ mode: 'open' })
+  sr.innerHTML = '<label for="promo">Promo code</label><input id="promo" name="promo" value="">'
 </script></body></html>`,
   '/frame': `<!doctype html><html><body><label for="city">City</label> <input id="city" name="city"></body></html>`,
   '/history': `<!doctype html><html lang="en"><head><title>History</title></head><body><h1>History</h1>
@@ -57,7 +61,7 @@ const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const { Session } = await import('../src/browser/session.ts')
 const { snapshot } = await import('../src/browser/snapshot.ts')
 const { compress } = await import('../agent/compress.ts')
-const { fields, fieldsView, setField } = await import('../agent/form.ts')
+const { fields, fieldsView, invalidateFields, rankFields, setField } = await import('../agent/form.ts')
 const { choose } = await import('../agent/exec.ts')
 const { parseCompact, looping, mendRefs } = await import('../agent/parser.ts')
 const { namesView, focusView, resolveName, bestRows } = await import('../agent/view.ts')
@@ -77,23 +81,30 @@ try {
   assert.ok(view.length > 0 && view.length <= snap.text.length && view.includes('Size'), 'the compressed view keeps the fields')
   ok(`snapshot: ${snap.text.length} chars, ${snap.targets.size} refs; compressed to ${view.length}`)
 
-  // the form layer: the page's fields and the iframe's (numbered from 101)
+  // the form layer: the page's fields, Shadow DOM fields, and the iframe's (numbered from 101)
   const fs = await fields(s.page)
+  const fsCached = await fields(s.page)
+  assert.strictEqual(fs, fsCached, 'fields() returns cached result on unchanged DOM')
+  invalidateFields(s.page)
   console.log(fieldsView(fs).replace(/^/gm, '    '))
   assert.ok(fs.some((f) => f.label.includes('Full name')), 'the text field is found')
   assert.ok(fs.some((f) => f.choices?.includes('Medium')), 'the native select is found with its choices')
+  assert.ok(fs.some((f) => /promo/i.test(f.label)), 'the field inside an open Shadow DOM root is found')
   assert.ok(fs.some((f) => f.id > 100 && /city/i.test(f.label)), 'the field in the iframe is found and numbered from 101')
-  ok(`form layer: ${fs.length} fields, ${fs.filter((f) => f.id > 100).length} in a frame`)
+  const ranked = rankFields(fs, 'Enter the promo code', 2)
+  assert.ok(ranked.length === 2 && ranked.some((f) => /promo/i.test(f.label)), 'rankFields prioritizes task-relevant fields')
+  ok(`form layer: ${fs.length} fields (incl. Shadow DOM + ${fs.filter((f) => f.id > 100).length} iframe), caching & ranking ok`)
 
   const set = (el: Parameters<typeof choose>[1], v: string) => choose(s, el, v, { type: 'select', ref: '', values: [v] })
-  for (const [label, value] of [['Full name', 'Ada Lovelace'], ['Size', 'Medium'], ['City', 'Lisbon']]) {
+  for (const [label, value] of [['Full name', 'Ada Lovelace'], ['Size', 'Medium'], ['City', 'Lisbon'], ['Promo code', 'SAVE20']]) {
     const r = await setField(s.page, await fields(s.page), label, value, set)
     assert.ok(r.ok, `${label}: ${r.note}`)
   }
   assert.equal(await s.page.inputValue('#name'), 'Ada Lovelace')
   assert.equal(await s.page.inputValue('#size'), 'Medium')
   assert.equal(await s.page.frameLocator('iframe').locator('#city').inputValue(), 'Lisbon')
-  ok('form layer: text, native select and iframe fields set by code')
+  assert.equal(await s.page.locator('#shadow-host').locator('#promo').inputValue(), 'SAVE20')
+  ok('form layer: text, native select, iframe, and Shadow DOM fields set by code')
 
   // the custom dropdown over a hidden input
   const color = await setField(s.page, await fields(s.page), 'Color', 'Green', set)

@@ -18,11 +18,20 @@ npm run doctor
 npm run smoke
 ```
 
-Start the local model server in another terminal:
+Start the local MLX model server in another terminal (with safe 4-bit KV cache & 32 GB presets):
 
 ```bash
-pip install mlx-lm
-mlx_lm.server --model mlx-community/Qwen3.6-35B-A3B-4bit --port 8080
+# List memory-safe presets for 32 GB Apple Silicon
+npm run serve -- --list
+
+# Start default preset (gemma-4-26B-A4B-it-qat-4bit, 14.6 GB) or a lighter preset
+npm run serve
+npm run serve -- --preset qwen3.5-9b    # 5.6 GB ultra-safe
+npm run serve -- --preset nemotron      # 15.6 GB Mamba2-MoE hybrid
+
+# Or custom-quantize any Hugging Face model to 3-bit / 4-bit / mixed_3_4 / mxfp4 MLX:
+npm run quantize -- openbmb/MiniCPM5-15B-A2.5B --bits 4 --out models/minicpm5-15b-4bit
+npm run serve -- --model models/minicpm5-15b-4bit
 ```
 
 ## Run a task or benchmark
@@ -51,8 +60,15 @@ npm run bench -- local h30-multiselect-dropdown,h24-shoelace-select
 # Test a different local model or server without editing code
 npm run bench -- --brain local --suite lookups1 --model my-model --base-url http://127.0.0.1:11434/v1
 
-# Run the cloud baseline (requires OPENAI_API_KEY in .env)
+# Run the cloud API baseline (requires OPENAI_API_KEY in .env)
 npm run bench -- cloud widgets3
+
+# Run subscription-based CLI baselines via agent-browser (no API keys used)
+npm run bench -- claude-cli h30-multiselect-dropdown
+npm run bench -- codex-cli h30-multiselect-dropdown
+
+# Head-to-head comparison across local LLM, Claude Code CLI, and Codex CLI
+npm run compare -- --brains local,claude-cli,codex-cli --suite h30-multiselect-dropdown,h18-lilypond-authors --local-model qwen3:8b --local-url http://127.0.0.1:11434/v1
 
 # Summarize results (table, markdown, or JSON)
 npm run summary

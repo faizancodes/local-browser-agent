@@ -14,7 +14,7 @@
 //   guessed address costs one step, not several
 import { runActions, settle, type PageOps, type StepOutcome } from '../src/browser/actions.ts'
 import { snapshot, type Target } from '../src/browser/snapshot.ts'
-import { fields, frameBase, match, pick, setField } from './form.ts'
+import { fields, frameBase, invalidateFields, match, pick, setField } from './form.ts'
 import type { Session } from '../src/browser/session.ts'
 import type { AgentAction } from '../src/types.ts'
 
@@ -107,39 +107,52 @@ export function executor(opts: ExecutorOptions = {}) {
         if (a.type === 'fill') {
           let rec: Rec | null = null
           const fs = await capped(fields(s.page)).catch(() => [])
-          if (pick(fs, a.label, a.value)) {
+          const matched = pick(fs, a.label, a.value)
+          if (matched) {
             const r = await setField(s.page, fs, a.label, a.value, (el, v) => choose(s, el, v, a))
             rec = { action: a, ok: r.ok, ...(r.ok ? { note: `${a.label} → ${r.note}` } : { error: r.note }) }
-            // a fill code could not do leaves the page's boxes to the model's clicks
-            if (!r.ok) s.refusedBoxes.add(`${s.page.url()}#*`)
+            // a fill code could not do leaves ONLY that specific box to the model's clicks (per-field, not per-page)
+            if (!r.ok) s.refusedBoxes.add(`${s.page.url()}#F${matched.f.id}`)
           }
           rec ??= await fill(s, a.label, a.value, a)
+          invalidateFields(s.page)
           out.records.push(rec)
-          await settle(s)
-          await refresh(s)
+          const moreActions = i < actions.length - 1
+          if (moreActions) {
+            await settle(s)
+            await refresh(s)
+          }
           // a field that won't take its value doesn't stop remaining fill actions in the same reply
           if (!rec.ok && !actions.slice(i + 1).some((x) => x.type === 'fill')) return out
           continue
         }
+        // Reuse a single cached fields() lookup across the widget/select/label checks for this action
+        let actionFields: Awaited<ReturnType<typeof fields>> | null = null
+        const getActionFields = async () => (actionFields ??= await capped(fields(s.page)).catch(() => []))
+
         // a click, typing or select inside a widget the form reader drives (selectize, chosen, tagify...)
         // goes through it: a select sets it, a click or typing is refused once with the fill that sets it
         if (a.ref && s.targets.has(a.ref) && (a.type === 'click' || a.type === 'type' || a.type === 'select')) {
-          const fs = await capped(fields(s.page)).catch(() => [])
+          const fs = await getActionFields()
           const loc = s.page.locator(`aria-ref=${a.ref}`)
           const local = await loc.evaluate((e) => e.closest('[data-afw]')?.getAttribute('data-afw') ?? (e.querySelectorAll('[data-afw]').length === 1 ? e.querySelector('[data-afw]')!.getAttribute('data-afw') : '') ?? '', undefined, { timeout: 1000 }).catch(() => '')
           const base = local ? frameBase(s.page, await loc.elementHandle({ timeout: 1000 }).then((h) => h.ownerFrame()).catch(() => null)) : -1
           const id = local && base >= 0 ? String(Number(local) + base) : ''
           const f = id ? fs.find((x) => String(x.id) === id && /^(widget|widgets|tags|combo|combos)$/.test(x.kind)) : undefined
-          if (f && a.type !== 'select' && s.refusedBoxes.has(`${s.page.url()}#*`)) {
-            // falls through to the raw click once already refused on this page
+          const boxKey = f ? `${s.page.url()}#F${f.id}` : ''
+          if (f && a.type !== 'select' && s.refusedBoxes.has(boxKey)) {
+            // falls through to the raw click once already refused for this specific field
           } else if (f) {
-            if (a.type !== 'select') s.refusedBoxes.add(`${s.page.url()}#*`)
+            if (a.type !== 'select') s.refusedBoxes.add(boxKey)
             if (a.type === 'select') {
               const v = (a.values ?? []).join(', ')
               const r = await setField(s.page, fs, `F${f.id}`, v, (el, x) => choose(s, el, x, a))
+              invalidateFields(s.page)
               out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) })
-              await settle(s)
-              if (i < actions.length - 1) await refresh(s)
+              if (i < actions.length - 1) {
+                await settle(s)
+                await refresh(s)
+              }
               continue
             }
             const whole = f.kind === 'widget' || f.kind === 'combo' ? 'the one choice it should show' : 'just the changes, as "+add, -remove" (items not named stay)'
@@ -149,28 +162,34 @@ export function executor(opts: ExecutorOptions = {}) {
         }
         // a select on a field the form reader knows (a radio, a native or custom dropdown) is set by it
         if (a.type === 'select' && a.ref && s.targets.has(a.ref)) {
-          const fs = await capped(fields(s.page)).catch(() => [])
+          const fs = await getActionFields()
           const mark = await s.page.locator(`aria-ref=${a.ref}`).evaluate((e) => { const inner = e.querySelectorAll('[data-af]'); return e.getAttribute('data-af') ?? (inner.length === 1 ? inner[0].getAttribute('data-af') : '') ?? '' }).catch(() => '')
           const id = mark.split(':')[0]
           if (id && fs.some((f) => String(f.id) === id)) {
             const v = a.values?.[0] ?? ''
             const r = await setField(s.page, fs, `F${id}`, v, (el, x) => choose(s, el, x, a))
+            invalidateFields(s.page)
             out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) })
-            await settle(s)
-            if (i < actions.length - 1) await refresh(s)
+            if (i < actions.length - 1) {
+              await settle(s)
+              await refresh(s)
+            }
             continue
           }
         }
         // a click on the words beside a box or radio (which a page often doesn't link to it) sets that box
         if (a.type === 'click' && a.ref && /^(text|generic|paragraph|label|StaticText)$/.test(s.targets.get(a.ref)?.role ?? '')) {
           const words = s.targets.get(a.ref)!.name || (s.targets.get(a.ref)?.text ?? '')
-          const fs = await capped(fields(s.page)).catch(() => [])
+          const fs = await getActionFields()
           const box = fs.find((f) => (f.kind === 'checkbox' && match(f.label.split(': ').pop()!, words) === 3) || (f.kind === 'radio' && f.choices?.some((c) => match(c, words) === 3)))
           if (box) {
             const r = await setField(s.page, fs, `F${box.id}`, box.kind === 'radio' ? words : 'yes', (el, v) => choose(s, el, v, a))
+            invalidateFields(s.page)
             out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${words} → ${r.note}` } : { error: r.note }) })
-            await settle(s)
-            if (i < actions.length - 1) await refresh(s)
+            if (i < actions.length - 1) {
+              await settle(s)
+              await refresh(s)
+            }
             continue
           }
         }
@@ -466,6 +485,12 @@ async function fill(s: Session, label: string, value: string, a: AgentAction): P
 // as not checked for check and as checked for nothing: uncheck leaves a half box alone
 export async function boxState(s: Session, ref: string): Promise<string> {
   return s.page.locator(`aria-ref=${ref}`).evaluate(BOX_STATE).catch(() => 'unknown')
+}
+
+/** Reads checked state for multiple checkbox refs in parallel instead of sequentially. */
+export async function boxStates(s: Session, refs: string[]): Promise<Map<string, string>> {
+  const entries = await Promise.all(refs.map(async (ref) => [ref, await boxState(s, ref)] as const))
+  return new Map(entries)
 }
 const BOX_STATE = (e: Element) => {
     const box = (e.matches('input') ? e : e.querySelector('input[type=checkbox], input[type=radio]') ?? e.closest('label')?.querySelector('input') ?? (e.closest('label') && (e.closest('label') as HTMLLabelElement).htmlFor ? document.getElementById((e.closest('label') as HTMLLabelElement).htmlFor) : null)) as HTMLInputElement | null

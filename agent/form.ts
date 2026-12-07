@@ -51,8 +51,24 @@ export const FIELDS = `(() => {
     const rg = e.closest('[role=radiogroup],[role=group]'); if (rg && own(rg)) return own(rg)
     return before(e.closest('label') ?? e) || (named ? e.name : '') || ''
   }
-  for (const e of document.querySelectorAll('[data-af]')) e.removeAttribute('data-af')
-  for (const e of document.querySelectorAll('[data-afw]')) e.removeAttribute('data-afw')
+  // Deep selector that pierces open Shadow DOM roots (capped to avoid runaway traversal on huge pages)
+  const qDeep = (root, sel) => {
+    const res = []
+    const seen = new Set()
+    let visited = 0
+    const visit = (r) => {
+      if (!r || !r.querySelectorAll || visited > 4000) return
+      for (const el of r.querySelectorAll(sel)) if (!seen.has(el)) { seen.add(el); res.push(el) }
+      for (const el of r.querySelectorAll('*')) {
+        if (++visited > 4000) return
+        if (el.shadowRoot) visit(el.shadowRoot)
+      }
+    }
+    visit(root)
+    return res
+  }
+  for (const e of qDeep(document, '[data-af]')) e.removeAttribute('data-af')
+  for (const e of qDeep(document, '[data-afw]')) e.removeAttribute('data-afw')
   const out = []; let n = 0; let lastEl = null; let lastName = false
   // what the box model says of each element that could be a box (none when it is off)
   const M = ${BOXMODEL}
@@ -83,8 +99,8 @@ export const FIELDS = `(() => {
   const wraps = []
   // boxes over a hidden select that does not hold their state: set as comboboxes, by opening them
   const overSelect = new Set()
-  const wcs = [...document.querySelectorAll('*')].filter((x) => x.tagName.includes('-') && 'value' in x && x.querySelector(':scope > *') && [...x.children].some((c) => /OPTION|-ITEM$/.test(c.tagName) && c.tagName.includes('-')))
-  for (const e of [...document.querySelectorAll('select, input, div.vscomp-ele'), ...wcs]) {
+  const wcs = qDeep(document, '*').filter((x) => x.tagName.includes('-') && 'value' in x && x.querySelector(':scope > *') && [...x.children].some((c) => /OPTION|-ITEM$/.test(c.tagName) && c.tagName.includes('-')))
+  for (const e of [...qDeep(document, 'select, input, div.vscomp-ele'), ...wcs]) {
     // a hidden native select that a visible box beside it stands for (select2, SumoSelect, bootstrap-multiselect,
     // Semantic UI, a dual listbox...: libraries code knows no API of) is set through the select itself
     const nativeWrap = (e) => {
@@ -234,14 +250,14 @@ export const FIELDS = `(() => {
     for (let x = bare[k].parentElement, up = 0; x && up < 4; x = x.parentElement, up++) if (x.getBoundingClientRect().height < 160 && x.querySelector('[role=combobox]')) { bare.splice(k, 1); break }
   }
   // a button that opens a listbox is a select-only box by its ARIA (qooxdoo's SelectBox: role=button aria-haspopup=listbox)
-  for (const x of document.querySelectorAll('[aria-haspopup=listbox]:not([role=combobox]):not(input)')) if (vis(x) && !x.closest('[role=combobox]') && !x.querySelector('[role=combobox]') && !bare.includes(x)) bare.push(x)
+  for (const x of qDeep(document, '[aria-haspopup=listbox]:not([role=combobox]):not(input)')) if (vis(x) && !x.closest('[role=combobox]') && !x.querySelector('[role=combobox]') && !bare.includes(x)) bare.push(x)
   for (const x of bare) x.setAttribute('data-afbox', '')
   const BOX = '[role=combobox], [data-afbox]'
   // a chip's close button is part of it, not a chip of its own (Arco: .arco-tag-close-btn)
   const CLOSE = '[class*=close], [class*=icon], [class*=remove], [role=button], svg'
   const chipy = (c) => c instanceof HTMLElement && !c.matches(CLOSE) && vis(c)
   const chipText = (c) => { const k = c.cloneNode(true); for (const x of k.querySelectorAll('button, [class*=close i], [class*=remove i], [role=button], svg')) x.remove(); return clean((k.textContent || '').replace(/[×✕✖]/g, '')).replace(/ x$/, '').replace(/^(?:remove|delete)\\s+(.+?)\\s*\\1$/i, '$1') }
-  for (const e of [...document.querySelectorAll('[role=combobox]'), ...new Set(bare)]) {
+  for (const e of [...qDeep(document, '[role=combobox]'), ...new Set(bare)]) {
     if (!vis(e) || e.disabled || e.closest('[data-afw]') || e.hasAttribute('data-af') || e.parentElement?.closest('[role=combobox]')) continue
     // a box drawn disabled, or over only disabled controls, takes nothing
     if (e.closest('[aria-disabled=true], .disabled, .is-disabled, fieldset[disabled]') || (e.querySelector('select:disabled, input:disabled') && !e.querySelector('select:not(:disabled), input:not(:disabled):not([type=hidden])'))) continue
@@ -296,7 +312,7 @@ export const FIELDS = `(() => {
   const sel = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [role=slider], [role=combobox]:not(input), [role=switch], [role=checkbox]:not(input), [role=radio]:not(input), [contenteditable=true]'
   // an open dialog is the form: the page behind it can't be used until it closes
   const dlg = [...document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open],.modal.show')].filter((d) => vis(d)).pop()
-  for (const e of (dlg ?? document).querySelectorAll(sel)) {
+  for (const e of qDeep(dlg ?? document, sel)) {
     if (!vis(e) || e.disabled || e.closest('[data-afw]') || e.hasAttribute('data-af')) continue
     // a custom box drawn beside a native select it stands for (select2, chosen) is that select: listed once
     if (!['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName)) {
@@ -368,28 +384,127 @@ export const FIELDS = `(() => {
 // and those of the page's visible frames (a docs site's demos in iframes: DevExtreme, Wijmo, Preline), numbered
 // from 101, 201... with the frame they are in
 const FRAMED = new WeakMap<Page, Frame[]>()
-export async function fields(page: Page): Promise<Field[]> {
-  const top = (await page.evaluate(FIELDS).catch(() => [])) as Field[]
-  if (typeof (page as Partial<Page>).mainFrame !== 'function') return top
-  // the sixteen nearest the screen, in the page's order; each one's fields named by the heading over it in the page
-  // (Preline: forty demos, each in its own frame titled "Preline UI")
-  const vh = page.viewportSize()?.height ?? 900
-  const near: [Frame, number, string][] = []
-  for (const fr of page.frames().slice(1, 60)) {
-    const el = await fr.frameElement().catch(() => null)
-    const box = el && (await el.boundingBox().catch(() => null))
-    if (!el || !box || box.width < 100 || box.height < 40) continue
-    const head = String(await el.evaluate((e) => { const hs = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading]')].filter((h) => h.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); return (hs.at(-1)?.textContent ?? '').replace(/[#¶\u200b]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) }).catch(() => ''))
-    // else the frame's own title, when it names the demo (Red Hat: "Option Group")
-    const title = head ? '' : String(await el.getAttribute('title').catch(() => '') ?? '').trim()
-    near.push([fr, box.y < 0 ? -box.y - box.height : Math.max(0, box.y - vh), head || (title.length < 60 ? title : '')])
+const FIELDS_CACHE = new WeakMap<Page, { url: string; query: string; fs: Field[] }>()
+
+export interface FieldsOptions {
+  /** Task prompt used to prioritize matching iframes when a page has >16 frames. */
+  query?: string
+  /** Bypass the per-page cache and re-scan the DOM. */
+  force?: boolean
+  /** Scan only the top document (used for fast readback after mutating a top-level field). */
+  topOnly?: boolean
+}
+
+/** Invalidates the cached field list for a page after a mutating action or navigation. */
+export function invalidateFields(page: Page): void {
+  FIELDS_CACHE.delete(page)
+}
+
+const queryTerms = (q: string): string[] =>
+  [...new Set((q.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []))].filter((w) => !/^(the|and|for|with|from|that|this|into|then|not|all|select|choose|pick|fill|set|page|example|nothing|submit)$/.test(w))
+
+const headingScore = (text: string, terms: string[]): number => {
+  if (!text || !terms.length) return 0
+  const low = text.toLowerCase()
+  let hits = 0
+  for (const w of terms) if (low.includes(w)) hits++
+  return hits
+}
+
+export async function fields(page: Page, opts: FieldsOptions = {}): Promise<Field[]> {
+  const isRealPage = typeof (page as Partial<Page>).mainFrame === 'function'
+  const query = opts.query ?? ''
+  const url = isRealPage ? page.url() : ''
+  if (isRealPage && !opts.force && !opts.topOnly) {
+    const cached = FIELDS_CACHE.get(page)
+    if (cached && cached.url === url && cached.query === query) return cached.fs
   }
-  const picked = near.map((x, i) => [x, i] as const).sort((a, b) => a[0][1] - b[0][1]).slice(0, 16).sort((a, b) => a[1] - b[1]).map(([x]) => x)
-  const frames = picked.map(([fr]) => fr)
-  FRAMED.set(page, frames)
-  // a frame that never answers (set 30, Framework7: a lazy demo frame far down the page) is left out, not waited on
-  const inner = await Promise.all(picked.map(([fr, , head], k) => (Promise.race([fr.evaluate(FIELDS).catch(() => []), new Promise((r) => setTimeout(() => r([]), 6000))]) as Promise<Field[]>).then((fs) => fs.filter((f) => f.id < 100).map((f) => ({ ...f, id: f.id + 100 * (k + 1), frame: k + 1, label: head && !f.label.toLowerCase().includes(head.toLowerCase()) ? `${head} › ${f.label}` : f.label })))))
-  return [...top, ...inner.flat()]
+
+  const top = (await page.evaluate(FIELDS).catch(() => [])) as Field[]
+  if (!isRealPage || opts.topOnly) return top
+
+  const childFrames = page.frames().slice(1, 60)
+  if (!childFrames.length) {
+    FIELDS_CACHE.set(page, { url, query, fs: top })
+    return top
+  }
+
+  // Collect metadata for all candidate iframes in parallel (instead of sequentially)
+  const vh = page.viewportSize()?.height ?? 900
+  const terms = queryTerms(query)
+  const metas = await Promise.all(
+    childFrames.map(async (fr, idx) => {
+      const el = await fr.frameElement().catch(() => null)
+      const box = el && (await el.boundingBox().catch(() => null))
+      if (!el || !box || box.width < 100 || box.height < 40) return null
+      const head = String(
+        await el
+          .evaluate((e) => {
+            const hs = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading]')].filter(
+              (h) => h.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING,
+            )
+            return (hs.at(-1)?.textContent ?? '').replace(/[#¶\u200b]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
+          })
+          .catch(() => ''),
+      )
+      const title = head ? '' : String((await el.getAttribute('title').catch(() => '')) ?? '').trim()
+      const label = head || (title.length < 60 ? title : '')
+      const dist = box.y < 0 ? -box.y - box.height : Math.max(0, box.y - vh)
+      const rel = headingScore(label, terms)
+      return { fr, idx, dist, rel, label }
+    }),
+  )
+  const valid = metas.filter((m): m is NonNullable<typeof m> => m !== null)
+  // Prioritize iframes whose heading/title matches the task, then nearest to the viewport; keep document order
+  const picked = valid
+    .sort((a, b) => b.rel - a.rel || a.dist - b.dist)
+    .slice(0, 16)
+    .sort((a, b) => a.idx - b.idx)
+
+  FRAMED.set(
+    page,
+    picked.map((m) => m.fr),
+  )
+  const inner = await Promise.all(
+    picked.map((m, k) =>
+      (Promise.race([m.fr.evaluate(FIELDS).catch(() => []), new Promise((r) => setTimeout(() => r([]), 6000))]) as Promise<Field[]>).then((fs) =>
+        fs
+          .filter((f) => f.id < 100)
+          .map((f) => ({
+            ...f,
+            id: f.id + 100 * (k + 1),
+            frame: k + 1,
+            label: m.label && !f.label.toLowerCase().includes(m.label.toLowerCase()) ? `${m.label} › ${f.label}` : f.label,
+          })),
+      ),
+    ),
+  )
+  const all = [...top, ...inner.flat()]
+  FIELDS_CACHE.set(page, { url, query, fs: all })
+  return all
+}
+
+/**
+ * Selects up to `limit` fields, prioritizing fields whose label, section heading, or choices match `query`,
+ * while preserving original page order.
+ */
+export function rankFields(fs: Field[], query: string, limit = 40): Field[] {
+  if (fs.length <= limit) return fs
+  const terms = queryTerms(query)
+  if (!terms.length) return fs.slice(0, limit)
+  const scored = fs.map((f, i) => {
+    const hay = `${f.label} ${(f.choices ?? []).slice(0, 20).join(' ')}`.toLowerCase()
+    let s = 0
+    for (const w of terms) if (hay.includes(w)) s++
+    return { f, i, s }
+  })
+  const picked = new Set(
+    scored
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .slice(0, limit)
+      .map((x) => x.i),
+  )
+  return fs.filter((_, i) => picked.has(i))
 }
 
 // the number a field in this frame has in fields(): its own number plus 100 for each frame before it (0: the page)
@@ -1050,8 +1165,9 @@ export async function setField(page: Page, fs: Field[], label: string, value: st
   } catch (e) {
     return { ok: false, note: `Couldn't set F${f.id} "${f.label}": ${String(e).split('\n')[0].slice(0, 120)}` }
   }
-  // what it holds now, read again
-  const now = await fields(page)
+  // what it holds now, read again from only the mutated frame (avoids re-scanning all 16 iframes)
+  invalidateFields(page)
+  const now = await fields(page, { topOnly: true, force: true })
   const show = (x?: Field) => (x ? `F${x.id} "${x.label}" = "${x.value}"` : '?')
   const back = now.find((x) => x.id === f.id && x.label === f.label) ?? now.find((x) => x.label === f.label && x.kind.replace(/s$/, '') === f.kind.replace(/s$/, '')) ?? now.find((x) => x.label.endsWith(f.label) && x.kind !== 'text') ?? now.find((x) => x.id === f.id)
   // a choice is set only when the box shows it after (set 26, jSuites: "now = Banana" told as done for Grape)

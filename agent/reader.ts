@@ -1,10 +1,16 @@
-// Dedicated lookup page reader and answer quality guards (hedges, plans, missing years).
+// Dedicated lookup page reader with structured fact verification, partial-fact carry-over,
+// and answer quality guards (hedges, plans, missing years).
 import { chat } from './llm.ts'
 import type { Usage } from './loop.ts'
 import { bestLines } from './view.ts'
 
-const READER_PROMPT =
-  'You check whether text from a web page answers a question. If the text states every fact the question asks for, reply with one line: done "the answer as one or two English sentences that say what each fact is". Copy names, dates and numbers exactly as the text gives them. A date asked for is a full date with its year (take the year from nearby text if needed); a person asked for is their name, not their title. If any fact the question asks for is missing or unclear in the text, reply NO. Reply nothing else.'
+const READER_PROMPT = `Check whether the web page text answers every part of the question.
+First list each requested fact on its own line:
+- <fact>: <exact value from text, or MISSING>
+Then:
+- If NO line is MISSING, end with one line: done "<1-2 English sentences stating every fact with full dates (including year) and full names>"
+- If ANY line is MISSING, end with: NO
+Copy names, dates, and numbers verbatim from the text (translate non-English words to English). Reply nothing else.`
 
 export const PLAN_PATTERN = /\b(I will|I'll|I am going to|I'm going to|let me|I need to|I should|I must)\b/i
 
@@ -42,23 +48,47 @@ export interface ReaderParams {
   startUrl: string
   pageText: string
   translatedTerms: string
+  knownFacts?: string[]
   state: ReaderState
   usage: Usage
 }
 
 export interface ReaderResult {
-  answer: string
+  /** Complete grounded answer if all facts were found, else null. */
+  answer: string | null
+  /** Non-missing facts extracted from this page (carried forward for multi-page lookups). */
+  foundFacts: string[]
   raw: string
 }
 
 const stripThousands = (s: string): string => s.replace(/(\d)[\s\u00a0\u202f.,'’](?=\d{3}(?!\d))/g, '$1')
 
+function parseChecklist(raw: string): { hasMissing: boolean; foundFacts: string[]; doneLine: string | null } {
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean)
+  const foundFacts: string[] = []
+  let hasMissing = false
+  let doneLine: string | null = null
+
+  for (const line of lines) {
+    if (/^[-*]\s+/.test(line)) {
+      if (/:\s*MISSING\b/i.test(line)) {
+        hasMissing = true
+      } else if (/:/.test(line)) {
+        foundFacts.push(line.replace(/^[-*]\s+/, ''))
+      }
+    } else if (/^done\s+/i.test(line)) {
+      doneLine = line
+    }
+  }
+  return { hasMissing, foundFacts, doneLine }
+}
+
 /**
- * Reads a newly visited page with a short standalone call and returns a grounded answer if the page
- * states every requested fact, or null otherwise.
+ * Reads a newly visited page with a short standalone call. Returns a grounded complete answer when
+ * every requested fact is present, or partial extracted facts to carry forward across pages.
  */
 export async function readPageForAnswer(params: ReaderParams): Promise<ReaderResult | null> {
-  const { model, server, task, url, startUrl, pageText, translatedTerms, state, usage } = params
+  const { model, server, task, url, startUrl, pageText, translatedTerms, knownFacts, state, usage } = params
   const pageKey = `${url.split('#')[0]} ${pageText.length}`
   if (state.readPages.has(pageKey)) return null
   state.readPages.add(pageKey)
@@ -83,33 +113,52 @@ export async function readPageForAnswer(params: ReaderParams): Promise<ReaderRes
     return out
   }
 
-  const queryLines = async (lines: string[]): Promise<ReaderResult | null> => {
+  const priorBlock = knownFacts?.length
+    ? `\n<already_found>\n${knownFacts.join('\n')}\n</already_found>`
+    : ''
+
+  const queryLines = async (lines: string[]): Promise<ReaderResult> => {
     const raw = await chat(
-      { model, server, maxTokens: 250 },
+      { model, server, maxTokens: 350 },
       [
         { role: 'system', content: READER_PROMPT },
-        { role: 'user', content: `<question>${task}</question>\n<page url="${url}">\n${lines.join('\n')}\n</page>` },
+        {
+          role: 'user',
+          content: `<question>${task}</question>${priorBlock}\n<page url="${url}">\n${lines.join('\n')}\n</page>`,
+        },
       ],
       usage,
     )
-    const m = raw.match(/^\s*done\s+["“]?([\s\S]+?)["”]?\s*$/i)
-    if (!m) return null
+    const { hasMissing, foundFacts, doneLine } = parseChecklist(raw)
+    if (hasMissing || !doneLine) return { answer: null, foundFacts, raw }
+
+    const m = doneLine.match(/^\s*done\s+["“]?([\s\S]+?)["”]?\s*$/i)
+    if (!m) return { answer: null, foundFacts, raw }
+
     const answer = m[1]
-    const source = lines.join('\n')
+    const source = `${lines.join('\n')}\n${(knownFacts ?? []).join('\n')}`
     const nums = (answer.match(/\d[\d.,]*\d|\d/g) ?? []).map((n) => n.replace(/[.,]+$/, ''))
     const grounded = nums.every((n) => source.includes(n) || stripThousands(source).includes(stripThousands(n)))
-    if (!grounded || HEDGE_PATTERN.test(answer) || hasTooFewYears(task, answer)) return null
-    return { answer, raw }
+    if (!grounded || HEDGE_PATTERN.test(answer) || hasTooFewYears(task, answer)) {
+      return { answer: null, foundFacts, raw }
+    }
+    return { answer, foundFacts, raw }
   }
 
   const hits = readWhole ? all : selectLongPassages()
-  let result = hits.length ? await queryLines(hits) : null
+  if (!hits.length) return null
+  let result = await queryLines(hits)
 
   // Fallback: read one long non-start page whole (up to 40k chars) per task if passages didn't answer
   const isStartPage = url.split('#')[0].replace(/\/$/, '') === startUrl.replace(/\/$/, '')
-  if (!result && !readWhole && !state.wholeRead && pageText.length <= 40_000 && !isStartPage) {
+  if (!result.answer && !readWhole && !state.wholeRead && pageText.length <= 40_000 && !isStartPage) {
     state.wholeRead = true
-    result = await queryLines(all)
+    const wholeRes = await queryLines(all)
+    result = {
+      answer: wholeRes.answer,
+      foundFacts: [...new Set([...result.foundFacts, ...wholeRes.foundFacts])],
+      raw: wholeRes.raw,
+    }
   }
   return result
 }
