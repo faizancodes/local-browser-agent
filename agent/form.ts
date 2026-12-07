@@ -1061,10 +1061,11 @@ export async function setField(page: Page, fs: Field[], label: string, value: st
       case 'tags': {
         // each value is matched to a choice by its words; one the widget lacks is created when it allows that
         let want = (f.kind === 'widget' ? [v] : v.split(/\s*,\s*/)).map((x) => x.trim()).filter(Boolean)
-        // a list given as changes ("+fast, -neat") is applied to what the box holds now
+        // a list given as changes ("+fast, -neat" or "+add fast, -remove neat") is applied to what the box holds now
         if (f.kind !== 'widget' && want.length && want.every((x) => /^[+-]/.test(x))) {
-          const drop = want.filter((x) => x[0] === '-').map((x) => x.slice(1).trim().toLowerCase())
-          want = [...(f.value ? f.value.split(/\s*,\s*/) : []).filter((x) => !drop.includes(x.toLowerCase())), ...want.filter((x) => x[0] === '+').map((x) => x.slice(1).trim())]
+          const stripOp = (x: string) => x.slice(1).trim().replace(/^(?:add|remove|delete|drop|deselect|unselect)\s+/i, '').trim()
+          const drop = want.filter((x) => x[0] === '-').map((x) => stripOp(x).toLowerCase())
+          want = [...(f.value ? f.value.split(/\s*,\s*/) : []).filter((x) => !drop.includes(x.toLowerCase())), ...want.filter((x) => x[0] === '+').map(stripOp)]
         }
         // a near match only from a full list: one read short (Virtual Select's 100,000) may lack the exact one
         const pickd = want.map((w) => f.choices!.find((c) => fold(c) === fold(w)) ?? (f.choices!.length >= 500 ? null : f.choices!.map((c) => [c, match(c, w)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null))

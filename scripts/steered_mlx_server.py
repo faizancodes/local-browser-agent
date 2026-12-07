@@ -19,9 +19,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -178,18 +179,29 @@ class SteeredMLXEngine:
     def format_prompt(self, messages: list[dict[str, Any]], thinking: bool = False) -> str:
         if hasattr(self.tokenizer, "apply_chat_template"):
             try:
-                return self.tokenizer.apply_chat_template(
+                prompt = self.tokenizer.apply_chat_template(
                     messages,
                     tokenize=False,
                     add_generation_prompt=True,
                     enable_thinking=thinking,
                 )
             except TypeError:
-                return self.tokenizer.apply_chat_template(
+                prompt = self.tokenizer.apply_chat_template(
                     messages,
                     tokenize=False,
                     add_generation_prompt=True,
                 )
+            # Qwen3.5 strips empty <think>\n\n</think>\n\n from historical assistant turns when
+            # enable_thinking=False, which breaks exact-prefix KV-cache reuse on hybrid GatedDeltaNet
+            # layers. Keep the empty think block on historical assistant turns so Turn N+1 is an exact
+            # token extension of Turn N.
+            if not thinking and prompt.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n"):
+                prompt = re.sub(
+                    r"(<\|im_start\|>assistant\n)(?!<think>)",
+                    r"\1<think>\n\n</think>\n\n",
+                    prompt,
+                )
+            return prompt
         return "\n".join(f"{m['role']}: {m['content']}" for m in messages) + "\nassistant:"
 
     def _prefill_activations(self, prompt: str, layers: list[int]) -> tuple[dict[int, np.ndarray], int]:
@@ -372,13 +384,28 @@ class SteeredMLXEngine:
                         if gen_tokens >= max_tokens:
                             finish_reason = "length"
 
-                    # Save updated cache for prefix reuse on the next turn (unless truncated mid-stop)
-                    if not stopped_early:
-                        self._kv_cache[cache_key] = (tokens + gen_ids, pcache)
+                    # Save updated cache for exact-prefix reuse on the next turn.
+                    # Use the actual KV cache offset (stream_generate does not feed the final sampled token).
+                    all_toks = tokens + gen_ids
+                    kv_offsets = [getattr(c, "offset", None) for c in pcache]
+                    cache_len = next(
+                        (o for o in kv_offsets if isinstance(o, int) and o > 0),
+                        len(tokens) + max(0, len(gen_ids) - 1),
+                    )
+                    if 0 < cache_len <= len(all_toks):
+                        self._kv_cache[cache_key] = (all_toks[:cache_len], pcache)
                     else:
                         self._kv_cache.pop(cache_key, None)
             finally:
                 self.state.clear()
+
+        dt = time.time() - t0
+        hit_pct = int(100 * cached_tokens / max(1, prompt_tokens))
+        print(
+            f"[mlx] prompt={prompt_tokens} cached={cached_tokens} ({hit_pct}%) gen={gen_tokens} "
+            f"dt={dt:.1f}s steer={recipe_names}",
+            flush=True,
+        )
 
         return {
             "id": f"chatcmpl-{int(t0 * 1000)}",
@@ -478,7 +505,7 @@ def main() -> None:
         steering_path=Path(args.steering) if args.steering else None,
         kv_bits=args.kv_bits if args.kv_bits > 0 else None,
     )
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
+    server = HTTPServer((args.host, args.port), make_handler(engine))
     print(f"Listening on http://{args.host}:{args.port}/v1 (Ctrl+C to stop)")
     try:
         server.serve_forever()

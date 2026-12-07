@@ -24,11 +24,32 @@ export const SUITE_LIST: SuiteInfo[] = [
   { name: 'forms', description: '25 multi-field public web forms & calculators', tasks: FORMS },
 ]
 
-export const SUITES: Record<string, Task[]> = Object.fromEntries(SUITE_LIST.map((s) => [s.name, s.tasks]))
-
 export const ALL_TASKS: Task[] = SUITE_LIST.flatMap((s) => s.tasks)
 
 const TASKS_BY_ID = new Map<string, Task>(ALL_TASKS.map((t) => [t.id, t]))
+
+// 12-task Dev split (6 widgets + 6 lookups) for fast steering & LoRA hill-climbing without touching the rest
+const DEV_TASK_IDS = [
+  'h30-multiselect-dropdown',
+  'h24-shoelace-select',
+  'h24-virtual-select',
+  'h24-mantine-multiselect',
+  'h26-bits-select',
+  'h30-salt-dropdown',
+  'h18-lilypond-authors',
+  'h19-weechat-history',
+  'h18-aberdeen-history',
+  'h18-metie-history',
+  'h19-krita-history',
+  'h19-roe-history',
+]
+
+export const DEV_TASKS: Task[] = DEV_TASK_IDS.map((id) => TASKS_BY_ID.get(id)).filter((t): t is Task => Boolean(t))
+
+export const SUITES: Record<string, Task[]> = {
+  ...Object.fromEntries(SUITE_LIST.map((s) => [s.name, s.tasks])),
+  dev: DEV_TASKS,
+}
 
 export function getTask(id: string): Task | undefined {
   return TASKS_BY_ID.get(id)

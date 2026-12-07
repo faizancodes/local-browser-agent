@@ -550,7 +550,9 @@ export function localChatBrain(opts: LocalBrainOptions = {}): Brain {
           if (l.trim().length > 2) state.seenLines.add(l.trim())
         }
         const lastAssistant = state.messages.at(-1)?.role === 'assistant' ? state.messages.at(-1)!.content : ''
-        const view = focusView(full, `${o.task} ${lastAssistant}`, focusBudget)
+        // On form/widget pages where <form> lists the ranked fields, use a tighter page budget to halve prefill tokens
+        const effectiveBudget = !questionTask && state.latestFields.length >= 2 ? Math.min(focusBudget, 3000) : focusBudget
+        const view = focusView(full, `${o.task} ${lastAssistant}`, effectiveBudget)
         const lines = view.split('\n')
         const header = `<page url="${o.url}" title="${o.title}" screenshot="none">`
         let page = `${header}\n${o.hiddenAbove ? `(${o.hiddenAbove} more lines above; scroll up to see them)\n` : ''}${view}${o.hiddenBelow ? `\n(${o.hiddenBelow} more lines below; scroll down to see them)` : ''}\n</page>`
@@ -693,6 +695,25 @@ export function localChatBrain(opts: LocalBrainOptions = {}): Brain {
 
       const notes: string[] = (state.pendingNotes = [])
       if (guarded.refused) notes.push(guarded.refused)
+
+      // Guard: never navigate `back` on a form/widget task after fields have already been modified (discards form state)
+      if (!questionTask && state.acted) {
+        text = text.replace(/^\s*back\s*$/gim, () => {
+          notes.push('Left out back: you already changed fields on this page and going back would discard them. Check <form> and call done if all requested fields are set.')
+          return ''
+        })
+      }
+
+      // Guard: strip hallucinated `fill "F99"` where F99 does not exist in the current <form>
+      if (state.latestFields.length > 0) {
+        const validIds = new Set(state.latestFields.map((f) => `F${f.id}`))
+        text = text.replace(/^\s*fill\s+["“]?(F\d+)["”]?\s+.*$/gim, (m, fid: string) => {
+          const upper = fid.toUpperCase()
+          if (validIds.has(upper)) return m
+          notes.push(`Left out fill ${upper}: no field ${upper} exists on this page (valid: ${[...validIds].slice(0, 12).join(', ')}).`)
+          return ''
+        })
+      }
 
       // Drop navigations off allowed sites
       text = text.replace(/^\s*navigate\s+(\S+)\s*$/gim, (m, url) => {
