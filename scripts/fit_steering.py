@@ -105,6 +105,27 @@ FORM_FILL_PAIRS: list[tuple[str, str, str]] = [
         'fill "F5" "Green"',
         "click e18",
     ),
+    # Harvested from dev12-steered failures: multi-value single fill, fill vs select "<label>", Bits UI widget
+    (
+        "Task: In the Usage MultiSelect, pick Vue and Svelte.\n<form>\nF1 combos \"Usage\" = \"\"\n</form>\n<page>textbox \"Pick value\" e12</page>",
+        'fill "F1" "Vue, Svelte"',
+        'fill "F1" "Vue"\nfill "F1" "Svelte"',
+    ),
+    (
+        "Task: In the \"Using alias for searching\" dropdown, pick Months.\n<form>\nF9 widget \"Using alias for searching\" = \"\"\n</form>\n<page>combobox \"Using alias for searching\" e68</page>",
+        'fill "F9" "Months"',
+        'click e68\nselect "Using alias for searching" "Months"',
+    ),
+    (
+        "Task: In the Multiple Selection example, pick Ocean Blue and Coral Reef.\n<form>\nF2 combos \"Multiple Selection\" = \"\"\n</form>\n<page>button \"Select themes\" e7\nlink \"Docs\" e2</page>",
+        'fill "F2" "+Ocean Blue, +Coral Reef"',
+        "click e7\nclick e2\nclick e3",
+    ),
+    (
+        "Task: In Preselect multiple values, remove Option 3 and add Option 6.\n<form>\nF4 widgets \"Preselect multiple values\" = \"Option 3, Option 4\"\n</form>\n<page>combobox \"Preselect multiple values\" e56</page>",
+        'fill "F4" "-Option 3, +Option 6"',
+        'click e56\nfill "Preselect multiple values" "-remove Option 3, +add Option 6"',
+    ),
 ]
 
 STUCK_EXPLORE_PAIRS: list[tuple[str, str, str]] = [

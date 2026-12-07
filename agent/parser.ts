@@ -73,6 +73,9 @@ export function parseCompact(text: string, memory: string): Decision {
       actions.push({ type: 'type', ref, text: q, submit: /\benter\s*$/i.test(rest) })
     } else if (verb === 'select' && ref) {
       actions.push({ type: 'select', ref, values: [q] })
+    } else if (verb === 'select' && !ref) {
+      const qs = [...rest.matchAll(/"((?:[^"\\]|\\.)*)"|“([^”]*)”/g)].map((x) => (x[1] ?? x[2]).replace(/\\"/g, '"'))
+      if (qs.length >= 2) actions.push({ type: 'fill', label: qs[0], value: qs[1] })
     } else if (verb === 'hover' && ref) {
       actions.push({ type: 'hover', ref })
     } else if (verb === 'scroll') {

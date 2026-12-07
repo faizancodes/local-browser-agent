@@ -58,7 +58,13 @@ export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Us
       max_tokens: opts.maxTokens ?? 2000,
       temperature: opts.temperature ?? 0,
       ...(opts.stop ? { stop: opts.stop } : {}),
-      ...(opts.steering?.length ? { steering: opts.steering } : {}),
+      ...(opts.steering?.length
+        ? {
+            steering: process.env.AGENT_STEERING_SCALE
+              ? { recipes: opts.steering, scale: Number(process.env.AGENT_STEERING_SCALE) || 1 }
+              : opts.steering,
+          }
+        : {}),
       ...(opts.probeGate ? { probe_gate: opts.probeGate } : {}),
       think: Boolean(opts.thinking),
       chat_template_kwargs: { enable_thinking: Boolean(opts.thinking) },

@@ -1,0 +1,65 @@
+{
+  "fine_tune_type": "lora",
+  "num_layers": 24,
+  "lora_parameters": {
+    "rank": 1,
+    "scale": 1.0,
+    "dropout": 0.0,
+    "keys": [
+      "mlp.down_proj"
+    ]
+  },
+  "lodestar_meta": {
+    "model": "mlx-community/Qwen3.5-9B-MLX-4bit",
+    "steering_pack": "steering/qwen3.5-9b.json",
+    "recipes": [
+      "action_only",
+      "form_fill"
+    ],
+    "scale": 1.0,
+    "target_layers": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "layer_stats": {
+      "8": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.2607,
+        "val_p10": 0.6196,
+        "val_p90": 1.3149,
+        "a_norm": 0.9729,
+        "push_norm": 0.2648
+      },
+      "9": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.1856,
+        "val_p10": 0.7648,
+        "val_p90": 1.2235,
+        "a_norm": 0.8509,
+        "push_norm": 0.5529
+      },
+      "10": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.1605,
+        "val_p10": 0.771,
+        "val_p90": 1.1732,
+        "a_norm": 0.5524,
+        "push_norm": 0.5529
+      },
+      "11": {
+        "lam_rel": 0.02,
+        "val_mean": 1.0,
+        "val_std": 0.1935,
+        "val_p10": 0.7453,
+        "val_p90": 1.1948,
+        "a_norm": 0.7028,
+        "push_norm": 0.494
+      }
+    }
+  }
+}
