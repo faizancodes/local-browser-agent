@@ -16,7 +16,7 @@ import { config } from './src/config.ts'
 import { ALL_TASKS, resolveTasks, SUITE_LIST } from './tasks/index.ts'
 import type { Task } from './tasks/types.ts'
 
-const CLI_BRAINS: CliKind[] = ['claude-cli', 'codex-cli']
+const CLI_BRAINS: CliKind[] = ['claude-cli', 'codex-cli', 'local-ab']
 const ALL_BRAIN_NAMES = [...Object.keys(BRAINS), ...CLI_BRAINS]
 
 const HELP = `Usage:
@@ -130,7 +130,7 @@ async function main(): Promise<void> {
       check: () => true,
     }
     const r = isCli
-      ? await runCliTask(adhocTask, brainName as CliKind, { model: values.model, timeoutMs })
+      ? await runCliTask(adhocTask, brainName as CliKind, { model: values.model, server: values['base-url'], timeoutMs, maxSteps })
       : await runTask(adhocTask, brain!, undefined, { maxSteps })
     console.log(`\nStatus: ${r.done ? 'DONE' : 'INCOMPLETE'} (${r.steps} steps, ${r.secs}s, ${r.usage.calls} calls)`)
     if (r.error) console.error(`Error: ${r.error}`)
@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   const results: TaskResult[] = []
   for (const task of tasks) {
     const r = isCli
-      ? await runCliTask(task, brainName as CliKind, { model: values.model, timeoutMs, logPath: `${outDir}/steps.jsonl` })
+      ? await runCliTask(task, brainName as CliKind, { model: values.model, server: values['base-url'], timeoutMs, maxSteps, logPath: `${outDir}/steps.jsonl` })
       : await runTask(task, brain!, `${outDir}/steps.jsonl`, { maxSteps })
     results.push(r)
     appendFileSync(`${outDir}/results.jsonl`, JSON.stringify({ at: new Date().toISOString(), ...r }) + '\n')

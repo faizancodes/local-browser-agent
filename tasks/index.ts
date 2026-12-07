@@ -7,6 +7,7 @@ import { WIDGETS1 } from './widgets1.ts'
 import { WIDGETS2 } from './widgets2.ts'
 import { WIDGETS3 } from './widgets3.ts'
 import { WIDGETS4 } from './widgets4.ts'
+import { WEBVOYAGER } from './webvoyager.ts'
 
 export interface SuiteInfo {
   name: string
@@ -26,7 +27,7 @@ export const SUITE_LIST: SuiteInfo[] = [
 
 export const ALL_TASKS: Task[] = SUITE_LIST.flatMap((s) => s.tasks)
 
-const TASKS_BY_ID = new Map<string, Task>(ALL_TASKS.map((t) => [t.id, t]))
+const TASKS_BY_ID = new Map<string, Task>([...ALL_TASKS, ...WEBVOYAGER].map((t) => [t.id, t]))
 
 // 12-task Dev split (6 widgets + 6 lookups) for fast steering & LoRA hill-climbing without touching the rest
 const DEV_TASK_IDS = [
@@ -78,6 +79,7 @@ export const SUITES: Record<string, Task[]> = {
   train: TRAIN_TASKS,
   dev: DEV_TASKS,
   test: TEST_TASKS,
+  webvoyager: WEBVOYAGER,
 }
 
 export function getTask(id: string): Task | undefined {

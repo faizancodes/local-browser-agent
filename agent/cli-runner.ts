@@ -10,13 +10,17 @@ import { join } from 'node:path'
 import { settle } from '../src/browser/actions.ts'
 import { Session } from '../src/browser/session.ts'
 import type { Task } from '../tasks/types.ts'
+import { config } from '../src/config.ts'
+import { chat, type ChatMessage } from './llm.ts'
 import type { TaskResult, Usage } from './loop.ts'
 
-export type CliKind = 'claude-cli' | 'codex-cli'
+export type CliKind = 'claude-cli' | 'codex-cli' | 'local-ab'
 
 export interface CliRunOptions {
   model?: string
+  server?: string
   timeoutMs?: number
+  maxSteps?: number
   logPath?: string
 }
 
@@ -206,7 +210,8 @@ export async function runCliTask(task: Task, kind: CliKind, opts: CliRunOptions 
   const lastMsgFile = join(workDir, 'last-message.txt')
 
   // Strip API keys so both CLIs strictly use subscription authentication (Claude Max / ChatGPT Plus/Pro)
-  const env: NodeJS.ProcessEnv = { ...process.env }
+  const abSession = `bench-${cdpPort}-${Date.now()}`
+  const env: NodeJS.ProcessEnv = { ...process.env, AGENT_BROWSER_SESSION: abSession }
   delete env.OPENAI_API_KEY
   delete env.ANTHROPIC_API_KEY
 
@@ -230,7 +235,100 @@ export async function runCliTask(task: Task, kind: CliKind, opts: CliRunOptions 
     const cliStart = Date.now()
     let out: SpawnOutput
 
-    if (kind === 'claude-cli') {
+    if (kind === 'local-ab') {
+      const model = opts.model ?? config.localModel
+      const server = opts.server ?? config.localBaseUrl
+      const maxTurns = opts.maxSteps ?? 12
+      const deadline = cliStart + timeoutMs
+      const abPrefix = `agent-browser --cdp ${cdpPort}`
+      const messages: ChatMessage[] = [
+        {
+          role: 'system',
+          content:
+            `You are a browser agent controlling Chrome via the \`${abPrefix}\` CLI.\n` +
+            `On each turn, reply with ONLY ONE of:\n` +
+            `1. A single \`${abPrefix} ...\` shell command to execute (no markdown fences, no commentary), OR\n` +
+            `2. \`ANSWER: <concise final answer>\` once you have verified the requested facts on the page.\n` +
+            `Start by inspecting the page with \`${abPrefix} snapshot -i\` or \`${abPrefix} get text body\`.`,
+        },
+        { role: 'user', content: prompt },
+      ]
+      let lastCmd = ''
+      let repeats = 0
+      const traceLines: string[] = []
+      for (let turn = 1; turn <= maxTurns; turn++) {
+        if (Date.now() >= deadline) {
+          error = `local-ab timed out after ${Math.round(timeoutMs / 1000)}s`
+          break
+        }
+        steps = turn
+        const steering = config.steering
+          ? repeats >= 2
+            ? ['action_only', 'stuck_explore']
+            : ['action_only']
+          : undefined
+        const reply = await chat(
+          { model, server, maxTokens: 300, temperature: 0, steering },
+          messages,
+          usage,
+        )
+        messages.push({ role: 'assistant', content: reply })
+        traceLines.push(`T${turn}: ${reply.slice(0, 200)}`)
+
+        // Extract final answer if model replied with ANSWER:
+        const ansMatch = reply.match(/(?:^|\n)\s*ANSWER:\s*([\s\S]+)/i)
+        if (ansMatch) {
+          answer = ansMatch[1].trim()
+          done = true
+          break
+        }
+
+        // Extract single `agent-browser ...` command line
+        const cmdLine = reply
+          .replace(/```[a-z]*\n?|```/g, '')
+          .split('\n')
+          .map((l) => l.trim().replace(/^\$\s*/, ''))
+          .find((l) => l.startsWith('agent-browser '))
+        if (!cmdLine) {
+          // If the model answered directly without prefix and without a command, treat as final answer
+          if (turn > 1 && reply.length > 5 && !/\bagent-browser\b/.test(reply)) {
+            answer = reply.trim()
+            done = true
+            break
+          }
+          repeats++
+          messages.push({
+            role: 'user',
+            content: `No \`${abPrefix} ...\` command found. Reply with either a single \`${abPrefix} ...\` command or \`ANSWER: <answer>\`.`,
+          })
+          continue
+        }
+
+        // Enforce correct --cdp port and prevent `close`
+        const safeCmd = cmdLine.includes(`--cdp ${cdpPort}`)
+          ? cmdLine
+          : cmdLine.replace(/^agent-browser\b/, abPrefix)
+        if (/\bclose\b/.test(safeCmd)) {
+          messages.push({ role: 'user', content: 'Do not run `close`. Reply with `ANSWER: ...` or another command.' })
+          continue
+        }
+        repeats = safeCmd === lastCmd ? repeats + 1 : 0
+        lastCmd = safeCmd
+
+        const remainingMs = Math.max(5_000, Math.min(20_000, deadline - Date.now()))
+        const cmdOut = await runSubprocess('/bin/sh', ['-c', safeCmd], { cwd: workDir, env, timeoutMs: remainingMs })
+        const rawOut = (cmdOut.stdout || cmdOut.stderr || '(no output)').trim()
+        const clipped = rawOut.length > 4500 ? `${rawOut.slice(0, 4500)}\n...(truncated ${rawOut.length - 4500} chars)` : rawOut
+        messages.push({
+          role: 'user',
+          content: cmdOut.timedOut
+            ? `Command timed out. Try a simpler command or \`${abPrefix} get text body\`.`
+            : `Command output (exit ${cmdOut.code ?? 0}):\n${clipped}`,
+        })
+      }
+      cliSecs = Math.round((Date.now() - cliStart) / 100) / 10
+      out = { code: error ? 1 : 0, stdout: traceLines.join('\n'), stderr: '', timedOut: Boolean(error?.includes('timed out')) }
+    } else if (kind === 'claude-cli') {
       const args = [
         '-p',
         prompt,
@@ -307,6 +405,8 @@ export async function runCliTask(task: Task, kind: CliKind, opts: CliRunOptions 
     pass = false
   }
   await Promise.race([s.close().catch(() => {}), new Promise<void>((r) => setTimeout(r, 3_000))])
+  // Shut down this task's isolated agent-browser daemon so no stale CDP sessions accumulate
+  await runSubprocess('agent-browser', ['--session', abSession, 'close'], { cwd: workDir, env, timeoutMs: 2_000 }).catch(() => {})
   rmSync(workDir, { recursive: true, force: true })
 
   return {
