@@ -46,9 +46,38 @@ const DEV_TASK_IDS = [
 
 export const DEV_TASKS: Task[] = DEV_TASK_IDS.map((id) => TASKS_BY_ID.get(id)).filter((t): t is Task => Boolean(t))
 
+// Locked 16-task Held-Out Test split (strictly disjoint from dev; never tune or harvest from these)
+// 4 general forms + 8 unseen modern widget frameworks + 4 unseen lookups
+const TEST_TASK_IDS = [
+  't2-bonigarcia-web-form',
+  't2-httpbin-pizza',
+  't2-qavbox-signup',
+  't2-blazedemo-purchase',
+  'h24-primeng-multiselect',
+  'h24-softui-choices',
+  'h26-preline-select',
+  'h26-devextreme-tagbox',
+  'h30-porsche-multiselect',
+  'h30-material-select',
+  'h31-spectrum-picker',
+  'h31-calcite-combobox',
+  'h18-naoj-history',
+  'h18-bnc-cronologia',
+  'h19-ncl-history',
+  'h19-orst-history',
+]
+
+export const TEST_TASKS: Task[] = TEST_TASK_IDS.map((id) => TASKS_BY_ID.get(id)).filter((t): t is Task => Boolean(t))
+
+// Disjoint Train split (all remaining tasks not in dev or test — safe for harvesting/SFT without leakage)
+const HELD_IDS = new Set([...DEV_TASK_IDS, ...TEST_TASK_IDS])
+export const TRAIN_TASKS: Task[] = ALL_TASKS.filter((t) => !HELD_IDS.has(t.id))
+
 export const SUITES: Record<string, Task[]> = {
   ...Object.fromEntries(SUITE_LIST.map((s) => [s.name, s.tasks])),
+  train: TRAIN_TASKS,
   dev: DEV_TASKS,
+  test: TEST_TASKS,
 }
 
 export function getTask(id: string): Task | undefined {

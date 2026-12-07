@@ -16,15 +16,15 @@
     },
     "form_fill": {
       "layers": [
-        8,
-        9,
-        10
+        19,
+        20,
+        21
       ],
-      "peak_layer": 9,
-      "half_split_cos": 0.6455,
-      "contrast_norm": 1.9863,
+      "peak_layer": 20,
+      "half_split_cos": 0.7707,
+      "contrast_norm": 25.363,
       "dose": 0.4,
-      "n_pairs": 10,
+      "n_pairs": 6,
       "vector_key": "dir_form_fill"
     },
     "stuck_explore": {

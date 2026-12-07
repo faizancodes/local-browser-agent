@@ -1,6 +1,6 @@
 {
   "fine_tune_type": "lora",
-  "num_layers": 24,
+  "num_layers": 23,
   "lora_parameters": {
     "rank": 1,
     "scale": 1.0,
@@ -18,21 +18,14 @@
     ],
     "scale": 1.0,
     "target_layers": [
-      8,
       9,
       10,
-      11
+      11,
+      19,
+      20,
+      21
     ],
     "layer_stats": {
-      "8": {
-        "lam_rel": 0.005,
-        "val_mean": 1.0,
-        "val_std": 0.2607,
-        "val_p10": 0.6196,
-        "val_p90": 1.3149,
-        "a_norm": 0.9729,
-        "push_norm": 0.2648
-      },
       "9": {
         "lam_rel": 0.005,
         "val_mean": 1.0,
@@ -40,7 +33,7 @@
         "val_p10": 0.7648,
         "val_p90": 1.2235,
         "a_norm": 0.8509,
-        "push_norm": 0.5529
+        "push_norm": 0.494
       },
       "10": {
         "lam_rel": 0.005,
@@ -49,7 +42,7 @@
         "val_p10": 0.771,
         "val_p90": 1.1732,
         "a_norm": 0.5524,
-        "push_norm": 0.5529
+        "push_norm": 0.494
       },
       "11": {
         "lam_rel": 0.02,
@@ -59,6 +52,33 @@
         "val_p90": 1.1948,
         "a_norm": 0.7028,
         "push_norm": 0.494
+      },
+      "19": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.1279,
+        "val_p10": 0.8207,
+        "val_p90": 1.1202,
+        "a_norm": 0.199,
+        "push_norm": 3.3817
+      },
+      "20": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.1355,
+        "val_p10": 0.7992,
+        "val_p90": 1.1385,
+        "a_norm": 0.2038,
+        "push_norm": 3.3817
+      },
+      "21": {
+        "lam_rel": 0.005,
+        "val_mean": 1.0,
+        "val_std": 0.1251,
+        "val_p10": 0.8386,
+        "val_p90": 1.1113,
+        "a_norm": 0.2066,
+        "push_norm": 3.3817
       }
     }
   }
