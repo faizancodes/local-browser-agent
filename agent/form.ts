@@ -695,7 +695,8 @@ const SET_WIDGET = `(e, a) => {
   }
   if (lib === 'virtual') {
     const opts = flat(e.options || [])
-    const vals = want.map((w) => opts.find((o) => same(o.label, w))?.value)
+    const wordHit = (label, w) => { const a = clean(label).toLowerCase(), b = clean(w).toLowerCase(); return b && new RegExp('(^|[^a-z0-9])' + b.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&') + '($|[^a-z0-9])').test(a) }
+    const vals = want.map((w) => (opts.find((o) => same(o.label, w)) ?? opts.find((o) => same(String(o.value ?? ''), w)) ?? opts.find((o) => wordHit(o.label, w)))?.value)
     const lost = want.filter((w, i) => vals[i] == null)
     if (lost.length) return 'no choice ' + lost.join(', ')
     e.setValue(e.multiple ? vals : vals[0])

@@ -130,7 +130,9 @@ export function parseCompact(text: string, memory: string): Decision {
   if (!actions.length) {
     actions.push({ type: 'wait', seconds: 1 })
   }
-  return { goal: goal || '(no goal given)', actions, memory, raw: text }
+  // Cap to 6 actions per step (prevent runaway decodes from queuing dozens of sequential clicks)
+  const capped = actions.length > 6 ? [...actions.slice(0, 5), actions[actions.length - 1]] : actions
+  return { goal: goal || '(no goal given)', actions: capped, memory, raw: text }
 }
 
 /** Mends a garbled ref (e.g. `f4e97` -> `e97`) when only its trailing ref exists on the page. */

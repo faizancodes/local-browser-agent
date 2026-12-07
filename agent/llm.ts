@@ -15,6 +15,10 @@ export interface ChatOptions {
   maxTokens?: number
   stop?: string[]
   temperature?: number
+  /** Optional Lodestar steering recipe names for steered_mlx_server.py (e.g. ["action_only", "form_fill"]). */
+  steering?: string[]
+  /** Optional Token-0 probe gate (single-pass prefill + cache reuse on steered_mlx_server.py). */
+  probeGate?: string
 }
 
 interface ChatCompletionResponse {
@@ -54,6 +58,8 @@ export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Us
       max_tokens: opts.maxTokens ?? 2000,
       temperature: opts.temperature ?? 0,
       ...(opts.stop ? { stop: opts.stop } : {}),
+      ...(opts.steering?.length ? { steering: opts.steering } : {}),
+      ...(opts.probeGate ? { probe_gate: opts.probeGate } : {}),
       think: Boolean(opts.thinking),
       chat_template_kwargs: { enable_thinking: Boolean(opts.thinking) },
     }),
@@ -71,4 +77,36 @@ export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Us
     Date.now() - started,
   )
   return (data.choices[0]?.message.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+}
+
+export interface ProbeResult {
+  probe: string
+  layer: number
+  score: number
+  prob: number
+  threshold: number
+  pass: boolean
+}
+
+/**
+ * Runs a zero-decode Token-0 linear probe on `steered_mlx_server.py` (`POST /v1/probe`).
+ * Returns null gracefully when talking to a standard server that does not expose `/v1/probe`.
+ */
+export async function runProbe(
+  opts: { server?: string; probe?: string },
+  messages: ChatMessage[],
+): Promise<ProbeResult | null> {
+  const baseUrl = (opts.server ?? config.localBaseUrl).replace(/\/$/, '')
+  try {
+    const res = await fetch(`${baseUrl}/probe`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ probe: opts.probe ?? 'answerable', messages }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!res.ok) return null
+    return (await res.json()) as ProbeResult
+  } catch {
+    return null
+  }
 }

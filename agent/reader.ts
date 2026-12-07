@@ -1,5 +1,6 @@
 // Dedicated lookup page reader with structured fact verification, partial-fact carry-over,
 // and answer quality guards (hedges, plans, missing years).
+import { config } from '../src/config.ts'
 import { chat } from './llm.ts'
 import type { Usage } from './loop.ts'
 import { bestLines } from './view.ts'
@@ -118,14 +119,13 @@ export async function readPageForAnswer(params: ReaderParams): Promise<ReaderRes
     : ''
 
   const queryLines = async (lines: string[]): Promise<ReaderResult> => {
+    const userContent = `<question>${task}</question>${priorBlock}\n<page url="${url}">\n${lines.join('\n')}\n</page>`
+    // Single-pass Token-0 probe gate: prefills once, skips decode if below threshold, or reuses the same KV cache
     const raw = await chat(
-      { model, server, maxTokens: 350 },
+      { model, server, maxTokens: 350, ...(config.steering ? { probeGate: 'answerable' } : {}) },
       [
         { role: 'system', content: READER_PROMPT },
-        {
-          role: 'user',
-          content: `<question>${task}</question>${priorBlock}\n<page url="${url}">\n${lines.join('\n')}\n</page>`,
-        },
+        { role: 'user', content: userContent },
       ],
       usage,
     )

@@ -1,0 +1,54 @@
+{
+  "model": "mlx-community/Qwen3.5-9B-MLX-4bit",
+  "directions": {
+    "action_only": {
+      "layers": [
+        9,
+        10,
+        11
+      ],
+      "peak_layer": 10,
+      "half_split_cos": 0.7941,
+      "contrast_norm": 4.2347,
+      "dose": 0.35,
+      "n_pairs": 8,
+      "vector_key": "dir_action_only"
+    },
+    "form_fill": {
+      "layers": [
+        10,
+        11,
+        12
+      ],
+      "peak_layer": 11,
+      "half_split_cos": 0.7641,
+      "contrast_norm": 3.3929,
+      "dose": 0.4,
+      "n_pairs": 6,
+      "vector_key": "dir_form_fill"
+    },
+    "stuck_explore": {
+      "layers": [
+        25,
+        26,
+        27
+      ],
+      "peak_layer": 26,
+      "half_split_cos": 0.6128,
+      "contrast_norm": 44.5877,
+      "dose": 0.45,
+      "n_pairs": 4,
+      "vector_key": "dir_stuck_explore"
+    }
+  },
+  "probes": {
+    "answerable": {
+      "layer": 11,
+      "bias": 0.0007,
+      "threshold": 0.45,
+      "val_auroc": 1.0,
+      "n_examples": 16,
+      "weight_key": "probe_answerable"
+    }
+  }
+}

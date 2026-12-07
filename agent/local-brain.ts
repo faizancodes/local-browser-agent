@@ -42,7 +42,7 @@ export interface LocalBrainOptions {
 
 const MAX_CONVERSATION_CHARS = 40_000
 const DEFAULT_FOCUS_BUDGET = 6_000
-const DEFAULT_MAX_TOKENS = 600
+const DEFAULT_MAX_TOKENS = 300
 const CRAWL_SNIPPET_CHARS = 650
 
 // Stop sequences matched as exact token prefixes the model emits when hallucinating the next turn.
@@ -661,7 +661,17 @@ export function localChatBrain(opts: LocalBrainOptions = {}): Brain {
         })
       }
 
-      let text = (await chat(replyOpts, state.messages, usage)).replace(/^(\s*)reply\s+(["“])/im, '$1done $2')
+      // Build per-step gated Lodestar steering recipes when AGENT_STEERING=1
+      const stepSteering: string[] | undefined = config.steering
+        ? [
+            'action_only',
+            ...(!questionTask && state.latestFields.length >= 2 ? ['form_fill'] : []),
+            ...(state.stagnantSteps >= 2 || looping(o.history) ? ['stuck_explore'] : []),
+          ]
+        : undefined
+      const turnOpts = stepSteering ? { ...replyOpts, steering: stepSteering } : replyOpts
+
+      let text = (await chat(turnOpts, state.messages, usage)).replace(/^(\s*)reply\s+(["“])/im, '$1done $2')
       state.messages.push({ role: 'assistant', content: text })
 
       // Blind start on lookups: self-navigate or non-navigate becomes an immediate `look`
@@ -674,7 +684,7 @@ export function localChatBrain(opts: LocalBrainOptions = {}): Brain {
         base = await buildBaseView()
         enrichedPage = await buildEnrichedPage(o, base.view, base.page)
         state.messages.push({ role: 'user', content: enrichedPage })
-        text = await chat(replyOpts, state.messages, usage)
+        text = await chat(turnOpts, state.messages, usage)
         state.messages.push({ role: 'assistant', content: text })
       }
 

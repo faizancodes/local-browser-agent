@@ -74,25 +74,43 @@ function runSubprocess(
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
       env: opts.env,
+      detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let stdout = ''
     let stderr = ''
     let timedOut = false
+    let settled = false
+    const finish = (code: number | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ code, stdout, stderr, timedOut })
+    }
+    const killGroup = (sig: NodeJS.Signals) => {
+      if (child.pid) {
+        try { process.kill(-child.pid, sig) } catch {}
+      }
+      try { child.kill(sig) } catch {}
+    }
     child.stdout.on('data', (d) => (stdout += d.toString()))
     child.stderr.on('data', (d) => (stderr += d.toString()))
     const timer = setTimeout(() => {
       timedOut = true
-      child.kill('SIGTERM')
-      setTimeout(() => child.kill('SIGKILL'), 3000).unref()
+      killGroup('SIGTERM')
+      setTimeout(() => {
+        killGroup('SIGKILL')
+        finish(124)
+      }, 2000).unref()
     }, opts.timeoutMs)
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      resolve({ code, stdout, stderr, timedOut })
+    child.on('exit', (code) => {
+      // Allow a brief flush of buffered stdout/stderr without hanging on orphaned grandchild pipes
+      setTimeout(() => finish(code), 150).unref()
     })
+    child.on('close', (code) => finish(code))
     child.on('error', (err) => {
-      clearTimeout(timer)
-      resolve({ code: 1, stdout, stderr: `${stderr}\n${err.message}`, timedOut })
+      stderr += `\n${err.message}`
+      finish(1)
     })
   })
 }
@@ -281,11 +299,14 @@ export async function runCliTask(task: Task, kind: CliKind, opts: CliRunOptions 
   }
 
   try {
-    pass = await task.check(answer, s.page)
+    pass = await Promise.race([
+      Promise.resolve(task.check(answer, s.page)),
+      new Promise<boolean>((r) => setTimeout(() => r(false), 10_000)),
+    ])
   } catch {
     pass = false
   }
-  await s.close().catch(() => {})
+  await Promise.race([s.close().catch(() => {}), new Promise<void>((r) => setTimeout(r, 3_000))])
   rmSync(workDir, { recursive: true, force: true })
 
   return {

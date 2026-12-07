@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const e = process.env
 
-export const DEFAULT_LOCAL_MODEL = 'mlx-community/Qwen3.6-35B-A3B-4bit'
+export const DEFAULT_LOCAL_MODEL = 'mlx-community/Qwen3.5-9B-MLX-4bit'
 export const DEFAULT_CLOUD_MODEL = 'gpt-6-luna'
 
 export const config = {
@@ -14,6 +14,8 @@ export const config = {
   // the local model: an OpenAI-compatible chat completions server (e.g. mlx_lm.server, ollama, vllm)
   localBaseUrl: (e.LOCAL_BASE_URL ?? 'http://127.0.0.1:8080/v1').replace(/\/$/, ''),
   localModel: e.LOCAL_MODEL ?? DEFAULT_LOCAL_MODEL,
+  // 1: enable per-step gated steering & Token-0 answerability probe against steered_mlx_server.py
+  steering: e.AGENT_STEERING === '1',
   // the agent sees and uses the site's own API calls (network.ts): off unless AGENT_NETWORK=1
   network: e.AGENT_NETWORK === '1',
   // let the browser open localhost and private addresses (a fixture site under test)

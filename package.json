@@ -12,6 +12,7 @@
     "setup": "tsx scripts/setup.ts",
     "doctor": "tsx --env-file-if-exists=.env scripts/doctor.ts",
     "serve": "tsx scripts/serve.ts",
+    "fit:steering": ".venv/bin/python scripts/fit_steering.py",
     "quantize": ".venv/bin/python scripts/quantize.py",
     "bench": "tsx --env-file-if-exists=.env run.ts",
     "bench:list": "tsx --env-file-if-exists=.env run.ts --list",

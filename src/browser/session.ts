@@ -190,7 +190,10 @@ export class Session {
   }
 
   async close() {
-    await this.browser.close().catch(() => {})
+    await Promise.race([
+      this.browser.close().catch(() => {}),
+      new Promise<void>((r) => setTimeout(r, 3_000)),
+    ])
   }
 }
 
