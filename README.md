@@ -1,12 +1,17 @@
 # local-browser-agent
 
-A browser agent that drives a real Chromium browser with every decision made by a local model — **Qwen3.6-35B-A3B** (4-bit) on `mlx_lm.server` (or any OpenAI-compatible server like Ollama or vLLM). No page, screenshot, or prompt leaves the machine, and runs cost nothing per task.
+A browser agent that drives a real Chromium browser with every decision made by a local model — defaulting to **Qwen3.5-9B-MLX-4bit** (5.6 GB RAM) on a custom **MLX server with Lodestar-style mechanistic activation steering**, exact-prefix hybrid KV-cache reuse (82–97% cache hit rate on follow-up turns), and Token-0 linear probes. No page, screenshot, or prompt leaves the machine, and runs cost \$0 per task.
 
-It ships with a 110-task benchmark suite (information lookups, complex JS widgets, and public web forms) plus a cloud baseline (**OpenAI GPT-6 Luna**) running on the exact same browser layer for side-by-side comparison.
+It ships with:
+- A **110-task benchmark suite** partitioned into a strict, zero-leakage **3-way split** (`train` 82 / `dev` 12 / `test` 16) across public forms, complex JS widgets, and multi-fact lookups.
+- **WebVoyager-10** (`webvoyager` + disjoint `wv-train`), a timeless golden subset from `MinorJerry/WebVoyager` for open-web evaluation.
+- **Identical-harness frontier CLI runners** (`claude-cli`, `codex-cli`, and `local-ab`) driving live Chromium via `agent-browser --cdp` with per-task session isolation and subscription-only auth.
+
+---
 
 ## Quick start
 
-Requirements: Node 22+ and an OpenAI-compatible local model server (macOS Apple silicon with `mlx-lm` recommended; ~20 GB RAM for the 4-bit 35B model).
+Requirements: Node 22+, Python 3.10+ (for MLX steering server), and macOS Apple Silicon (tested on 32 GB M4; `Qwen3.5-9B-MLX-4bit` uses 5.6 GB RAM with `--kv-bits 4`).
 
 ```bash
 # 1. Install dependencies, Chromium, .env, and optional macOS OCR helper
@@ -18,129 +23,145 @@ npm run doctor
 npm run smoke
 ```
 
-Start the local MLX model server in another terminal (with safe 4-bit KV cache & 32 GB presets):
+### Start the Steered MLX Server (recommended)
 
 ```bash
 # List memory-safe presets for 32 GB Apple Silicon
 npm run serve -- --list
 
-# Start default preset (gemma-4-26B-A4B-it-qat-4bit, 14.6 GB) or a lighter preset
-npm run serve
-npm run serve -- --preset qwen3.5-9b    # 5.6 GB ultra-safe
-npm run serve -- --preset nemotron      # 15.6 GB Mamba2-MoE hybrid
+# Start default preset (Qwen3.5-9B-MLX-4bit, 5.6 GB) with Lodestar steering + 4-bit KV cache
+npm run serve -- --steered --steering steering/qwen3.5-9b.json
 
-# Or custom-quantize any Hugging Face model to 3-bit / 4-bit / mixed_3_4 / mxfp4 MLX:
-npm run quantize -- openbmb/MiniCPM5-15B-A2.5B --bits 4 --out models/minicpm5-15b-4bit
-npm run serve -- --model models/minicpm5-15b-4bit
+# Or serve the compiled zero-overhead rank-1 Surgical LoRA (no runtime hooks)
+.venv/bin/python scripts/steered_mlx_server.py \
+  --model mlx-community/Qwen3.5-9B-MLX-4bit \
+  --adapter-path steering/qwen3.5-9b-lora \
+  --port 8080 --kv-bits 4
 ```
 
-## Run a task or benchmark
-
-Run the agent on any URL and prompt:
+### Run tasks & benchmarks
 
 ```bash
-npm run task -- --url https://example.com --task "Summarize what this site is for"
-```
+# Ad-hoc task on any URL
+AGENT_STEERING=1 npm run task -- --url https://example.com --task "Summarize what this site is for"
 
-List all available brains and benchmark suites:
-
-```bash
+# List all brains and suites (train, dev, test, webvoyager, forms, widgets1..4, lookups1..2)
 npm run bench:list
-```
 
-Run a benchmark suite, specific tasks, or compare against the cloud baseline:
+# Run with Lodestar steering on the locked unseen test split
+AGENT_STEERING=1 npm run bench -- local test --max-steps 6
 
-```bash
-# Run a suite with the local model
-npm run bench -- local widgets3
+# Run identical-harness comparison on WebVoyager-10 (agent-browser --cdp)
+npm run bench -- local-ab webvoyager --timeout 90
+npm run bench -- claude-cli webvoyager --timeout 90
+npm run bench -- codex-cli webvoyager --timeout 90
 
-# Run specific task IDs
-npm run bench -- local h30-multiselect-dropdown,h24-shoelace-select
+# Refit generic contrastive steering directions + Token-0 answerability probe (~15s on M4)
+.venv/bin/python scripts/fit_steering.py --model mlx-community/Qwen3.5-9B-MLX-4bit --out steering/qwen3.5-9b.json
 
-# Test a different local model or server without editing code
-npm run bench -- --brain local --suite lookups1 --model my-model --base-url http://127.0.0.1:11434/v1
-
-# Run the cloud API baseline (requires OPENAI_API_KEY in .env)
-npm run bench -- cloud widgets3
-
-# Run subscription-based CLI baselines via agent-browser (no API keys used)
-npm run bench -- claude-cli h30-multiselect-dropdown
-npm run bench -- codex-cli h30-multiselect-dropdown
-
-# Head-to-head comparison across local LLM, Claude Code CLI, and Codex CLI
-npm run compare -- --brains local,claude-cli,codex-cli --suite h30-multiselect-dropdown,h18-lilypond-authors --local-model qwen3:8b --local-url http://127.0.0.1:11434/v1
+# Compile steering pack into a zero-overhead MLX PEFT LoRA adapter (~6s on M4)
+.venv/bin/python scripts/export_lora.py --model mlx-community/Qwen3.5-9B-MLX-4bit --steering steering/qwen3.5-9b.json --out steering/qwen3.5-9b-lora
 
 # Summarize results (table, markdown, or JSON)
 npm run summary
 npm run summary -- --markdown
 ```
 
-Run `npm run bench -- --help` for all CLI flags (`--brain`, `--suite`, `--model`, `--base-url`, `--out`, `--max-steps`, `--url`, `--task`, `--sites`).
+Run `npm run bench -- --help` for all CLI flags (`--brain`, `--suite`, `--model`, `--base-url`, `--out`, `--max-steps`, `--timeout`, `--url`, `--task`, `--sites`).
 
-## Adding your own benchmark tasks
-
-1. Add tasks implementing the `Task` interface in [tasks/types.ts](tasks/types.ts) (using shared matchers in [tasks/helpers.ts](tasks/helpers.ts) if helpful).
-2. Register your suite in [tasks/index.ts](tasks/index.ts).
-3. Run it with `npm run bench -- local <your-suite>` and inspect results with `npm run summary`.
-
-## Why it works on a local model
-
-A 35B model on a laptop prefills at ~350–400 tokens/s and decodes at ~25–40 ms/token, so the design rule is: **code does everything that doesn't need judgment, and the model reads as few new tokens as possible each step.**
-
-- **Compressed page view:** Playwright's accessibility snapshot, trimmed to actionable and readable lines, links grouped by name, and diffs on same-page steps.
-- **Code-driven form layer:** Native and custom selects, Select2/Chosen/Tom Select, date pickers, sliders, and tag inputs — including inside iframes — are read and set by code (`fill "Size" "Large"`).
-- **Learned dropdown detector:** A small boosted-tree model (`agent/boxfeat.ts`, `agent/boxmodel.json`) detects custom `<div>` dropdowns that lack ARIA roles.
-- **HTTP site search & lookup reader:** Lookup tasks crawl the site over HTTP in the background while the browser opens, ranking passages BM25-style; a short standalone reader call extracts grounded facts from each new page.
-- **Single growing conversation:** Short line-based actions keep every earlier turn in the server's prompt cache.
-- **Guards:** Loop detection, plan-vs-answer checks, hedge/missing-fact checks, and evidence checks for collected lists.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
+---
 
 ## Benchmark results
 
-Latest run of each task across the 85 tasks run by both brains (full tables in [results/summary.md](results/summary.md)):
+All local runs below use **Qwen3.5-9B-MLX-4bit** (5.6 GB, \$0/run) with **100% generic synthetic steering pairs** (zero overlap with `dev`, `test`, or `webvoyager`).
 
-| | Local (`local`) | Cloud (GPT-6 Luna) |
-|---|---:|---:|
-| Tasks passed | 64 / 85 | 74 / 85 |
-| Median steps | **3** | 7 |
-| Median seconds | 40.7 | **27.2** |
-| Cost per run | **$0** | API usage |
-| Page data sent off-device | **none** | every step |
+### 1. Locked Held-Out `test16` (16 completely unseen tasks, 0 overlap with `dev` or `train`)
+
+| Model / Runner | Forms (4) | Widgets (8) | Lookups (4) | **Total** | Median Time | Input / Output Tokens |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Local `Qwen3.5-9B` Base** (`local-brain.ts`, \$0) | 4 / 4 | 1 / 8 | 3 / 4 | **8 / 16 (50.0%)** | **49.9s** | 387.7k / **2,769** |
+| **Local `Qwen3.5-9B` Steered** (`AGENT_STEERING=1`, \$0) | **4 / 4** | 2 / 8 | **4 / 4** | **10 / 16 (62.5%)** | 75.7s | **309.8k (−20%)** / 3,354 |
+| **Claude Code CLI** (`claude-opus-5-5`, `agent-browser`) | 4 / 4 | 5 / 8 | 3 / 4\* | **12 / 16 (75.0%)** | 52.6s | 671.2k / 25,880 |
+| **Codex CLI** (`gpt-6.2-sol` high, `agent-browser`) | 4 / 4 | **7 / 8** | **4 / 4** | **15 / 16 (93.8%)** | 57.3s | 9,977.6k / 16,715 |
+
+*\*`orst.go.th` timed out on `page.goto` during Claude's run. On `h24-primeng-multiselect`, both Claude and Codex timed out at 90s while Local Steered 9B passed in 71.9s.*
+
+- **Paired `dev12` (12 tasks):** Base **6/12 (50.0%)** → Generic Steered **8/12 (66.7%, +16.7 pts, −18.8% total time, −28.8% input tokens)**.
+- **Combined across 28 tasks (`dev12` + `test16`):** Base **14/28 (50.0%)** → Generic Steered **18/28 (64.3%)** — **+4 tasks flipped PASS, 0 regressions out of 14**.
+
+### 2. Apples-to-Apples WebVoyager-10 (Harness vs. Model Gap)
+
+All `agent-browser --cdp` runs use the exact same prompt, isolated per-task `AGENT_BROWSER_SESSION`, and 90s timeout. Excluding the 3 Cambridge Dictionary tasks blocked by Cloudflare for all runners (`0/3` across every model):
+
+| System | Harness | Reachable (7) | Median Time | Input / Output Tokens |
+| --- | --- | :---: | :---: | :---: |
+| **`Qwen3.5-9B` Base** | `agent-browser --cdp` (`local-ab`) | **1 / 7 (14%)** | 44.5s | 359.9k / 2,599 |
+| **`Qwen3.5-9B` Steered** | `agent-browser --cdp` (`local-ab`) | **1 / 7 (14%)** | 38.3s (−14%) | 314.8k (−13%) / 2,460 |
+| **`Qwen3.5-9B` Steered** | **`local-brain.ts`** (compact DSL) | **3 / 7 (43%, 3×)** | 42.2s | **200.8k / 1,078 (lowest)** |
+| **Codex CLI (`gpt-6.2-sol`)** | `agent-browser --cdp` | **6 / 7 (86%)** | 63.1s | 5,575.0k / 9,213 |
+| **Claude Code CLI (`claude-opus-5-5`)** | `agent-browser --cdp` | **6 / 7 (86%)** | **14.6s** | 511.1k / 9,482 |
+
+### 3. Key Research Finding: Activation Steering vs. Small-Data Local SFT
+
+We also tested distilling verified `claude-opus-5-5` teacher trajectories harvested from 20 completely disjoint `train` tasks (`18/20 PASS`, 51 training turns) via local `mlx_lm.lora` (`rank=8`, `max-seq-length=1024` to stay within 32 GB Metal RAM):
+
+- **Result:** The 51-turn clipped SFT LoRA **regressed** on both frozen benchmarks (`10/16 → 8/16` on `test16`, `3/7 → 1/7` on `webvoyager`) due to sequence-length clipping and short-output collapse.
+- **Takeaway:** In the **low-data / consumer-hardware regime**, mechanistic activation steering (65 KB vector pack, zero weight drift) reliably beats small-data gradient SFT (+12.5 to +16.7 pts, 0 regressions). Closing the remaining multi-step open-web planning gap (`3/7 → 6/7`) requires full-context (8k+) distillation on hundreds of unclipped multi-turn trajectories (e.g., on an H100).
+
+---
+
+## Why it works on a local 9B model
+
+The core design rule is: **code does everything that doesn't need judgment, and the model reads as few new tokens as possible each step.**
+
+- **Exact-prefix hybrid KV-cache reuse ([steered_mlx_server.py](scripts/steered_mlx_server.py)):** Preserves Qwen3.5's empty `<think>` block on historical assistant turns and syncs cached tokens to `KVCache.offset` on a single-threaded Metal server, achieving **82–97% KV-cache hits** and **4.7×–18.8× faster** follow-up prefills (2–7s vs 35–50s).
+- **Gated Lodestar residual steering ([fit_steering.py](scripts/fit_steering.py), [export_lora.py](scripts/export_lora.py)):** Contrastive directions filtered by half-split cosine consistency (`action_only` L10 `cos=0.794`, `form_fill` L20 `cos=0.771`, `stuck_explore` L26 `cos=0.613`) plus a single-pass Token-0 `answerable` probe (L11, held-out `AUROC=1.0`), optionally compiled into a zero-hook rank-1 MLX PEFT LoRA via dual ridge constant-functional calibration on `mlp.down_proj`.
+- **Compressed page view & code-driven forms ([view.ts](agent/view.ts), [form.ts](agent/form.ts)):** Trimmed accessibility snapshots, DOM-cached form reading across iframes and open Shadow DOM (capped at 4,000 nodes), and `SET_WIDGET` adapters for native/custom selects, Select2/Chosen/Tom Select/Virtual Select, date pickers, sliders, and tag inputs.
+- **Learned dropdown detector ([boxfeat.ts](agent/boxfeat.ts)):** Boosted-tree model (`agent/boxmodel.json`) detecting custom `<div>` dropdowns that lack ARIA roles.
+- **HTTP site search & lookup reader ([crawl.ts](agent/crawl.ts), [reader.ts](agent/reader.ts)):** Background BM25 crawl + standalone reader with plan-vs-answer and missing-fact guards.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
+
+---
 
 ## Project layout
 
 ```text
-run.ts                 CLI for benchmarks and ad-hoc tasks
+run.ts                           CLI for benchmarks and ad-hoc tasks
 agent/
-  local-brain.ts       Local conversational decider
-  cloud-brain.ts       OpenAI Responses API baseline
-  configs.ts           Brain registry (local, cloud)
-  loop.ts              Task runner loop (session, snapshot, decide, act, check)
-  exec.ts              Resilient action executor (stale refs, dropdowns, tables, fills)
-  form.ts              Form field reader & setter across iframes
-  boxfeat.ts           Feature extraction for hidden dropdown detection (+ boxmodel.json)
-  view.ts              Page view compression, BM25 focus, name resolution, OCR fallback
-  parser.ts            Action-line parser, ref mending, loop detection
-  reader.ts            Standalone lookup page reader & answer guards
-  crawl.ts             Background HTTP site crawler & BM25 passage ranker
-  compress.ts          Accessibility snapshot compressor
-  consent.ts           Automated cookie banner dismissal
-  tools.ts             Deterministic list collection (API + DOM) & passage selection
-  llm.ts               OpenAI-compatible local chat completions client
-src/
-  browser/             Playwright session, site guard, snapshot, base actions, network log
-  config.ts            Environment configuration
-  openai.ts, prompt.ts, schema.ts, retry.ts, sites.ts, types.ts
+  local-brain.ts                 Local conversational decider + per-step steering gating
+  cloud-brain.ts                 OpenAI Responses API baseline
+  cli-runner.ts                  Unified agent-browser --cdp runner (claude-cli, codex-cli, local-ab)
+  configs.ts                     Brain registry (local, cloud)
+  loop.ts                        Task runner loop (session, snapshot, decide, act, check)
+  exec.ts                        Resilient action executor (stale refs, dropdowns, tables, fills)
+  form.ts                        Form field reader & setter across iframes & Shadow DOM
+  boxfeat.ts                     Feature extraction for hidden dropdown detection (+ boxmodel.json)
+  view.ts                        Page view compression, BM25 focus, name resolution, OCR fallback
+  parser.ts                      Action-line parser, ref mending, loop detection
+  reader.ts                      Standalone lookup page reader & answer guards
+  crawl.ts                       Background HTTP site crawler & BM25 passage ranker
+  compress.ts                    Accessibility snapshot compressor
+  consent.ts                     Automated cookie banner dismissal
+  tools.ts                       Deterministic list collection (API + DOM) & passage selection
+  llm.ts                         OpenAI-compatible local chat completions + /v1/probe client
+steering/
+  qwen3.5-9b.json / .npz         Generic Lodestar steering pack + Token-0 answerability probe
+  qwen3.5-9b-lora/               Compiled zero-overhead rank-1 MLX PEFT LoRA adapter
 tasks/
-  index.ts             Central benchmark suite registry
-  helpers.ts           Shared assertion and frame helpers
+  index.ts                       Suite registry with strict train (82) / dev (12) / test (16) splits
+  webvoyager.ts                  WebVoyager-10 golden test suite + disjoint wv-train tasks
+  helpers.ts                     Shared assertion and frame helpers
   lookups1..2, widgets1..4, forms
 scripts/
-  setup.ts             One-command setup (Chromium, .env, optional OCR)
-  doctor.ts            Environment and model server health check
-  smoke.ts             Model-free end-to-end smoke test
-  summary.ts           Benchmark results table / markdown / JSON report
+  steered_mlx_server.py          MLX OpenAI server with residual hooks, Token-0 probe, hybrid KV cache
+  fit_steering.py                Contrastive direction & Token-0 linear probe trainer
+  export_lora.py                 MLX-native Lodestar exact PEFT LoRA compiler (mlp.down_proj)
+  claude_teacher_proxy.py        Subscription-only Claude teacher proxy for disjoint SFT harvesting
+  build_sft_dataset.py           Leak-free mlx_lm.lora SFT dataset builder (with frozen-test guard)
+  serve.ts / quantize.py         Memory-safe 32 GB MLX server presets & custom quantizer
+  compare.ts / summary.ts        Multi-brain benchmark comparison & reporting
+  setup.ts / doctor.ts / smoke.ts
 ```
 
 ## License

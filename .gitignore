@@ -8,6 +8,9 @@ results/*
 *.log
 .venv/
 models/
+adapters/
+data/
+benchmarks/
 __pycache__/
 bin/
 .DS_Store

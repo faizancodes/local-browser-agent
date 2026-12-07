@@ -85,3 +85,39 @@ export const WEBVOYAGER: Task[] = [
     check: (a) => has(a, /122/, /129/, /114/, /120/, /126/, /115/, /113/, /119/, /128/),
   },
 ]
+
+// Strictly disjoint WebVoyager training tasks (never evaluated in `webvoyager` test suite)
+export const WEBVOYAGER_TRAIN: Task[] = [
+  {
+    id: 'wv-train-arxiv-6',
+    kind: 'lookup',
+    task: 'How many figures and tables are in the paper "On the Sentence Embeddings from Pre-trained Language Models"?',
+    start: 'https://arxiv.org/',
+    sites: ['arxiv.org'],
+    check: (a) => has(a, /\b2\b/, /\b8\b/),
+  },
+  {
+    id: 'wv-train-arxiv-14',
+    kind: 'lookup',
+    task: "On ArXiv, how many articles have 'SimCSE' in the article and are originally announced in October 2023?",
+    start: 'https://arxiv.org/',
+    sites: ['arxiv.org'],
+    check: (a) => has(a, /\b3\b|\bthree\b/i),
+  },
+  {
+    id: 'wv-train-github-16',
+    kind: 'lookup',
+    task: "Find the GitHub Skill section and how many courses are under the 'First day on GitHub' heading.",
+    start: 'https://github.com/',
+    sites: ['github.com', 'skills.github.com'],
+    check: (a) => has(a, /\b3\b|\bthree\b/i),
+  },
+  {
+    id: 'wv-train-espn-11',
+    kind: 'lookup',
+    task: "How many NBA teams are there and list all the teams with 'New' in their name.",
+    start: 'https://www.espn.com/',
+    sites: ['espn.com'],
+    check: (a) => has(a, /\b30\b/, /knicks/i, /pelicans/i),
+  },
+]
