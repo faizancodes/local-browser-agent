@@ -13,50 +13,9 @@
 // manager, Imperva, Sucuri or Anubis in front of their own host. Every expected answer was checked on the live site on
 // 2026-11-03 with headless Chromium through Playwright: each answer page's own text passes its check and no start
 // page's text does.
+import { date, digits, has, month } from './helpers.ts'
 import type { Task } from './types.ts'
 
-const has = (a: string, ...words: (string | RegExp)[]) => words.every((w) => (typeof w === 'string' ? a.toLowerCase().includes(w.toLowerCase()) : w.test(a)))
-// the answer's digits run together, so "+82 42-350-2297" and "0423502297" both hold "423502297"
-const digits = (a: string) => a.replace(/\D/g, '')
-const MONTHS = ['jan(uary)?', 'feb(ruary)?', 'mar(ch)?', 'apr(il)?', 'may', 'june?', 'july?', 'aug(ust)?', 'sep(t(ember)?)?', 'oct(ober)?', 'nov(ember)?', 'dec(ember)?']
-// the month names as the non-English pages write them (Czech, Polish, Finnish, Hungarian, Turkish, Italian, Spanish,
-// Romanian, Swedish, Estonian, Slovenian, German, French, Portuguese, Danish, Norwegian, Icelandic, Lithuanian, Slovak,
-// Croatian, Greek, Ukrainian, Indonesian, Hebrew, and now Basque, Galician, Catalan, Latvian, Bulgarian, Serbian,
-// Afrikaans, Malay, Swahili, Irish and Thai; the Czech, Polish, Finnish, Lithuanian, Croatian, Greek, Ukrainian,
-// Latvian, Bulgarian and Serbian ones as stems, since a date takes the genitive, partitive or locative, and the Hebrew
-// ones with the optional prefix ב "in"), so "28. svibnja 1995", "6. априла 1941", "1919. gada 21. janvāris",
-// "22 Jun 1956" and "8 de julho de 1948" count too
-const LOCAL = [
-  'leden|ledna|stycz|tammi|január|ocak|gennaio|enero|ianuarie|januari|jaanuar|januar|janvier|janeiro|janúar|sausi|siječ|ιανουαρ|січ|ב?ינואר|urtarril|xaneiro|gener|janvār|януари|јануар|eanáir|มกราคม',
-  'únor|února|lut|helmi|február|şubat|subat|febbraio|febrero|februarie|februari|veebruar|februar|février|fevrier|fevereiro|febrúar|vasari|veljač|φεβρουαρ|лют|ב?פברואר|otsail|febreiro|febrer|februār|февруари|фебруар|feabhra|กุมภาพันธ์',
-  'březen|března|marz|marca|maalis|március|mart|marzo|martie|mars|märts|marec|märz|março|marts|maret|kovo|ožuj|μαρτ|берез|ב?מרץ|martxo|març|март|maart|mac|machi|márta|มีนาคม',
-  'duben|dubna|kwie|huhti|április|nisan|aprile|abril|aprilie|april|aprill|avril|apríl|balandž|trav|απριλ|квіт|ב?אפריל|apiril|aprīl|април|aprili|aibreán|เมษายน',
-  'květ|maj|touko|május|mayıs|mayis|maggio|mayo|mai|maio|maí|máj|mei|geguž|svib|μα[ΐι]|трав|ב?מאי|maiatz|maig|maij|май|мај|bealtaine|พฤษภาคม',
-  'červen(?!ec)|června|czerw|kesä|június|haziran|giugno|junio|iunie|juni|juuni|junij|juin|junho|júní|jún|biržel|lipanj|lipnj|ιουν|черв|ב?יוני|ekain|xuño|juny|jūnij|юни|јун|junie|meitheamh|มิถุนายน',
-  'červenec|července|lip|heinä|július|temmuz|luglio|julio|iulie|juli|juuli|julij|juillet|julho|júlí|júl|liepos|srpanj|srpnj|ιουλ|лип|ב?יולי|uztail|xullo|juliol|jūlij|юли|јул|julie|julai|iúil|กรกฎาคม',
-  'srp|sierp|elo|augusztus|ağustos|agustos|agosto|august|augusti|avgust|août|aout|ágúst|agustus|rugpjū|kolovoz|αυγουστ|серп|ב?אוגוסט|abuztu|agost|август|augustus|ogos|agosti|lúnasa|สิงหาคม',
-  'září|wrze|syys|szeptember|eylül|eylul|settembre|septiembre|setiembre|septembrie|september|septembre|setembro|septembra|rugsėj|rujan|rujn|σεπτεμβρ|верес|ב?ספטמבר|irail|setembre|septembr|септ|septemba|meán\\s+fómhair|กันยายน',
-  'říj|paźdz|pazdz|loka|október|ekim|ottobre|octubre|octombrie|oktober|oktoober|octobre|outubro|októbra|spali|οκτωβρ|жовт|ב?אוקטובר|urri|oktobr|октоб|октом|oktoba|deireadh\\s+fómhair|ตุลาคม',
-  'listopad|marras|november|kasım|kasim|novembre|noviembre|noiembrie|novembro|nóvember|novembra|lapkri|studen|νοεμβρ|листопад|ב?נובמבר|azaro|novembr|новем|ноем|novemba|samhain|พฤศจิกายน',
-  'prosin|grud|joulu|december|aralık|aralik|dicembre|diciembre|decembrie|detsember|dezember|décembre|decembre|dezembro|desember|decembra|gruodž|δεκεμβρ|груд|ב?דצמבר|abendu|decembro|desembre|decembr|децем|декем|disember|desemba|nollaig|ธันวาคม',
-]
-// 15 May 2015 / May 15, 2015 / 2015-05-15 / 15.05.2015 / 15 de mayo de 2015 / 2015. május 15-én / 2015년 5월 15일 /
-// 2015年5月15日 / 2015/5/15, 26 Ιουνίου του 1842 (Greek), 1919 m. gruodžio 20 d. (Lithuanian), 16 tháng 5 năm 1906
-// (Vietnamese), and for this set also 1919. gada 21. janvāris (Latvian) and 1988年（昭和63年）7月1日 (Japanese, with the
-// era year in brackets)
-const date = (d: number, m: number, y: number) => {
-  const dd = String(d).padStart(2, '0'), mm = String(m).padStart(2, '0'), mo = `(${MONTHS[m - 1]}|${LOCAL[m - 1]})`
-  return new RegExp(
-    `((^|[^\\d])0?${d}(st|nd|rd|th)?\\.?\\s+(of\\s+|de\\s+)?${mo}\\S*\\.?,?\\s+(de\\s+|του\\s+)?${y}|${mo}\\S*\\.?\\s+0?${d}(st|nd|rd|th)?,?\\s+${y}|${y}\\.?,?\\s+(m\\.\\s+)?${mo}\\S*\\.?\\s+0?${d}(?!\\d)|${y}-${mm}-${dd}|(^|[^\\d])0?${d}\\.\\s?0?${m}\\.\\s?${y}|${y}\\s*(年|년)(\\s*[（(][^）)]*[）)])?\\s*0?${m}\\s*(月|월)\\s*0?${d}\\s*(日|일)|${y}/0?${m}/0?${d}(?!\\d)|(^|[^\\d])0?${d}\\s+tháng\\s+0?${m}\\s+năm\\s+${y}|${y}\\.?\\s*gada\\s+0?${d}\\.\\s*${mo})`,
-    'i',
-  )
-}
-// November 1999 / Nov. 1999 / 1999-11 / 11/1999, and for this set also the local month names, 1919ko urrian (Basque)
-// and 1888年（明治21年）6月 (Japanese)
-const month = (m: number, y: number) => {
-  const mm = String(m).padStart(2, '0'), mo = `(${MONTHS[m - 1]}|${LOCAL[m - 1]})`
-  return new RegExp(`(\\b${mo}\\S*\\.?,?\\s+(of\\s+|de\\s+)?${y}|${y}-${mm}\\b|\\b${mm}[/.]${y}|${y}ko\\s+${mo}|${y}\\s*年(\\s*[（(][^）)]*[）)])?\\s*0?${m}\\s*月)`, 'i')
-}
 // a clock time as 24-hour (9, 09:00, 09.00h) or 12-hour (5pm, 5:30 p.m.)
 const t = (h: number, min = 0) => {
   const m = String(min).padStart(2, '0'), mins = min ? `[:.]${m}` : `([:.]00)?`

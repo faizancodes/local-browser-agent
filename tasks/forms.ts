@@ -8,18 +8,8 @@
 // calculator's visible result), never the answer. Every check was run on the live pages on 2026-11-05 with headless Chromium through
 // Playwright: it fails on the untouched page and passes once the values are entered by clicking and typing.
 import type { Page } from 'playwright'
+import { inFrames } from './helpers.ts'
 import type { Task } from './types.ts'
-
-// the first non-empty answer of fn (run with arg) in any frame of the page whose url contains part ('' for any), the page itself included;
-// each frame gets five seconds
-const inFrames = async (p: Page, part: string, fn: (arg: string) => string, arg: string) => {
-  for (const f of p.frames()) {
-    if (part && !f.url().includes(part)) continue
-    const v = await Promise.race([f.evaluate(fn, arg).catch(() => ''), new Promise<string>((r) => setTimeout(() => r(''), 5000))])
-    if (v) return v
-  }
-  return ''
-}
 
 // what the fields matching css hold (in the first frame whose url contains part that has any), joined with "|": a text field its trimmed
 // value, a select the texts of its selected options, a ticked checkbox or radio its value (its id, or "checked", when the value is the

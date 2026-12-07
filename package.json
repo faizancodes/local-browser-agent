@@ -2,19 +2,22 @@
   "name": "local-browser-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "A browser agent that runs on a local model, with a benchmark against a cloud baseline",
+  "description": "A browser agent that runs on a local model, with a benchmark suite and cloud baseline",
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "setup": "tsx scripts/setup.ts",
+    "doctor": "tsx --env-file-if-exists=.env scripts/doctor.ts",
     "bench": "tsx --env-file-if-exists=.env run.ts",
+    "bench:list": "tsx --env-file-if-exists=.env run.ts --list",
+    "task": "tsx --env-file-if-exists=.env run.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "summary": "tsx scripts/summary.ts",
+    "summary": "tsx --env-file-if-exists=.env scripts/summary.ts",
     "typecheck": "tsc --noEmit",
-    "build:ocr": "mkdir -p bin && swiftc -O tools/ocrfind.swift -o bin/ocrfind",
-    "setup": "playwright install chromium"
+    "build:ocr": "mkdir -p bin && swiftc -O tools/ocrfind.swift -o bin/ocrfind"
   },
   "dependencies": {
     "playwright": "1.63.0",

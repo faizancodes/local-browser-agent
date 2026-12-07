@@ -59,8 +59,10 @@ const { snapshot } = await import('../src/browser/snapshot.ts')
 const { compress } = await import('../agent/compress.ts')
 const { fields, fieldsView, setField } = await import('../agent/form.ts')
 const { choose } = await import('../agent/exec.ts')
-const { parseCompact } = await import('../agent/brains.ts')
+const { parseCompact, looping, mendRefs } = await import('../agent/parser.ts')
+const { namesView, focusView, resolveName, bestRows } = await import('../agent/view.ts')
 const { siteSearch } = await import('../agent/crawl.ts')
+const { resolveTasks, ALL_TASKS } = await import('../tasks/index.ts')
 
 const ok = (what: string) => console.log(`ok  ${what}`)
 const s = await Session.open({ allowedSites: ['127.0.0.1'] })
@@ -107,10 +109,20 @@ try {
   await s.close()
 }
 
-// the line-reply parser the local model's replies go through
-const d = parseCompact('goal: fill the form\nclick e12\ntype e7 "Ada Lovelace"\ndone "Filled"', '')
-assert.ok(d.actions.length >= 2, `the reply parses into actions: ${JSON.stringify(d.actions)}`)
+// the line-reply parser, view helpers, and task registry
+const d = parseCompact('goal: fill the form\nclick e12\ntype e7 "Ada Lovelace"\nfill F1 "Large"\ndone "Filled"', '')
+assert.ok(d.actions.length >= 3, `the reply parses into actions: ${JSON.stringify(d.actions)}`)
+assert.equal(looping(['Step 1: a → click e1', 'Step 2: a → click e1', 'Step 3: a → click e1']), true)
+assert.equal(mendRefs(parseCompact('click f4e12', ''), new Map([['e12', {}]])).actions[0].type, 'click')
 ok(`reply parser: ${d.actions.map((a) => a.type).join(', ')}`)
+
+const nv = namesView('- link "History" [ref=e1]\n- link "About" [ref=e2]')
+assert.ok(nv.includes('links: History · About'), `namesView groups links: ${nv}`)
+assert.equal(resolveName(new Map([['e1', { role: 'link', name: 'Our History', nth: 0, frame: false }]]), 'Our History'), 'e1')
+assert.equal(bestRows(['Norway | 100', 'Sweden | 200', 'Norway | 300'], 'Norway', 2).length, 2)
+assert.ok(focusView('a\nb\nc', 'a', 100).includes('a'))
+assert.ok(resolveTasks('all').length === ALL_TASKS.length && ALL_TASKS.length > 0)
+ok(`view & task registry: ${ALL_TASKS.length} benchmark tasks registered`)
 
 // the site search over HTTP: the history page's passage is found from the start page
 const ps = await siteSearch(base, ['127.0.0.1'], 'When was the shop founded?', { budget: 4000 })

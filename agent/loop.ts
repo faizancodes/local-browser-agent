@@ -54,12 +54,8 @@ export interface Brain {
   begin?(t: Task, u: Usage): void
   // called after the page settles and before its snapshot: a brain may tidy the page by code (a cookie banner)
   prepare?(s: Session): Promise<void>
-  // called before each step: a brain may act without the model (a known page's shortcut)
-  before?(o: Obs, u: Usage): Promise<Decision | null>
   // runs a step's actions, when the brain has its own way (else src/browser/actions.ts runActions)
   act?(s: Session, actions: AgentAction[], ops: PageOps): Promise<Awaited<ReturnType<typeof runActions>>>
-  // say so when a step's actions all ran but left the page exactly as it was (same address, same element list)
-  noEffect?: boolean
 }
 
 export interface TaskResult {
@@ -82,9 +78,12 @@ const shortAction = (r: ActionRecord) => {
   return r.ok ? what : `${what} FAILED: ${r.error ?? ''}`
 }
 
-export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSteps?: number; snapChars?: number } = {}): Promise<TaskResult> {
-  // which task a teacher run's logged calls belong to (brains.ts teach)
-  process.env.TRAIN_TASK = t.id
+export async function runTask(
+  t: Task,
+  brain: Brain,
+  log?: string,
+  opts: { maxSteps?: number; snapChars?: number } = {},
+): Promise<TaskResult> {
   const maxSteps = t.maxSteps ?? opts.maxSteps ?? 20
   const usage: Usage = { calls: 0, tokensIn: 0, tokensOut: 0, cached: 0, ms: 0, costUsd: 0 }
   const times: Record<string, number> = {}
@@ -98,7 +97,6 @@ export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSte
   let lastResults = ''
   let seenUrl = ''
   let failedLast = false
-  let prevView = '', prevUrl = '', prevActed = false // noEffect: the page the last step acted on
   let answer = ''
   let done = false
   let error: string | undefined
@@ -132,12 +130,6 @@ export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSte
       })
       s.targets = snap.targets
       const url = s.page.url()
-      // noEffect: the element list without refs and marks, which change even when the page doesn't
-      const view = snap.text.replace(/\[(ref=)?[a-z0-9]+\]|\b(f\d+)?e\d+\b|\[new\]/g, '')
-      if (brain.noEffect && prevActed && url === prevUrl && view === prevView) {
-        lastResults += '\nNothing on the page changed after these actions: they had no effect.'
-        history[history.length - 1] += ' (no effect)'
-      }
       const look = s.wantsLook || url !== seenUrl || failedLast || snap.targets.size < 3 || snap.unnamedInView > 0
       s.wantsLook = false
       if (look) seenUrl = url
@@ -147,8 +139,7 @@ export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSte
       const o: Obs = { task: t.task, start: t.start, sites: t.sites, step: n, maxSteps, url, title: await s.page.title().catch(() => ''), page: snap.text.replace(/[\ue000-\uf8ff]/g, ''), hiddenAbove: snap.hiddenAbove, hiddenBelow: snap.hiddenBelow, shot, history, memory, lastResults, network: s.net ? s.net.sinceLastShown() : [], session: s }
       t0 = Date.now()
       const callsBefore = usage.calls
-      let d = brain.before ? await brain.before(o, usage) : null
-      if (!d) d = await brain.decide(o, usage)
+      const d = await brain.decide(o, usage)
       lap('think', t0)
       t0 = Date.now()
       if (process.env.DEBUG_STACK) console.error(n, JSON.stringify(d.actions))
@@ -157,18 +148,16 @@ export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSte
       extracted.push(...out.extracted)
       memory = d.memory
       failedLast = out.records.some((r) => !r.ok)
-      prevView = view
-      prevUrl = url
-      prevActed = out.records.length > 0 && !failedLast && d.actions.some((a) => ['click', 'click_at', 'type', 'select', 'fill', 'press', 'check', 'uncheck', 'hover'].includes(a.type as string))
       lastResults = out.records.map((r) => `${shortAction(r)}${r.note ? ` → ${r.note}` : ''}`).join('\n')
       history.push(`Step ${n}: ${d.goal} → ${out.records.map(shortAction).join('; ')}`)
-      appendFileSync(log, JSON.stringify({ task: t.id, brain: brain.name, n, url, snapChars: snap.text.length, shot: Boolean(shot), goal: d.goal, actions: d.actions, records: out.records.map((r) => ({ ok: r.ok, error: r.error, target: r.target, ...((r as { note?: string }).note ? { note: (r as { note?: string }).note!.slice(0, 200) } : {}) })), calls: usage.calls - callsBefore, secs: Object.fromEntries(Object.entries(times).map(([k, v]) => [k, +(v - (was[k] ?? 0)).toFixed(2)])), raw: d.raw?.slice(0, 2000) }) + '\n')
+      if (log) {
+        appendFileSync(log, JSON.stringify({ task: t.id, brain: brain.name, n, url, snapChars: snap.text.length, shot: Boolean(shot), goal: d.goal, actions: d.actions, records: out.records.map((r) => ({ ok: r.ok, error: r.error, target: r.target, ...(r.note ? { note: r.note.slice(0, 200) } : {}) })), calls: usage.calls - callsBefore, secs: Object.fromEntries(Object.entries(times).map(([k, v]) => [k, +(v - (was[k] ?? 0)).toFixed(2)])), raw: d.raw?.slice(0, 2000) }) + '\n')
+      }
       if (out.done) {
         done = true
         const dd = out.done as { success: boolean; summary: string }
         const data = (d.actions.find((a) => a.type === 'done') as { data?: string } | undefined)?.data ?? ''
-        const collected = (s as unknown as { collected?: unknown[] }).collected ?? []
-        answer = [dd.summary, data, extracted.length ? JSON.stringify(extracted) : '', collected.length ? JSON.stringify(collected) : ''].filter(Boolean).join('\n')
+        answer = [dd.summary, data, extracted.length ? JSON.stringify(extracted) : '', s.collected.length ? JSON.stringify(s.collected) : ''].filter(Boolean).join('\n')
         break
       }
       if (out.ask || out.takeover) {
@@ -180,8 +169,7 @@ export async function runTask(t: Task, brain: Brain, log: string, opts: { maxSte
     error = String(e).slice(0, 300)
     if (process.env.DEBUG_STACK) console.error((e as Error).stack)
   }
-  const collected = (s as unknown as { collected?: unknown[] }).collected ?? []
-  if (!answer) answer = [extracted.length ? JSON.stringify(extracted) : '', collected.length ? JSON.stringify(collected) : ''].filter(Boolean).join('\n')
+  if (!answer) answer = [extracted.length ? JSON.stringify(extracted) : '', s.collected.length ? JSON.stringify(s.collected) : ''].filter(Boolean).join('\n')
   let pass = false
   try {
     pass = await t.check(answer, s.page)

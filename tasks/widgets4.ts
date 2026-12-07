@@ -10,18 +10,8 @@
 // chosen items under the right heading), never the answer. Every check was run on the live pages on 2026-11-04 with headless Chromium through Playwright: it fails on the untouched page
 // and passes once the changes are made by clicking and typing.
 import type { Page } from 'playwright'
+import { inFrames } from './helpers.ts'
 import type { Task } from './types.ts'
-
-// the first non-empty answer of fn (run with arg) in any frame of the page whose url contains part ('' for any), the page itself included;
-// a frame that has not loaded yet (a lazy iframe never scrolled to) would never answer, so each gets five seconds
-const inFrames = async (p: Page, part: string, fn: (arg: string) => string, arg: string) => {
-  for (const f of p.frames()) {
-    if (part && !f.url().includes(part)) continue
-    const v = await Promise.race([f.evaluate(fn, arg).catch(() => ''), new Promise<string>((r) => setTimeout(() => r(''), 5000))])
-    if (v) return v
-  }
-  return ''
-}
 // what the nth widget (root) in the docs section under the heading (h1-h4, ignoring "#", "§", zero-width spaces and spacing) shows as
 // chosen: the texts of its item elements (an empty item selector means the root itself; an input gives its value and a select the texts of
 // its selected options), each split at ", ", sorted ("-" for none); the section ends at the next heading of the same or a higher level

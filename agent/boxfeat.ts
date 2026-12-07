@@ -62,9 +62,3 @@ export const BOX_FEATURES = `((words, tags, roles) => {
   }
   return rows
 })`
-
-export const BOX_FEATURE_NAMES = [
-  'w', 'h', 'logaspect', 'xrel', 'borders', 'shadow', 'radius', 'bgdiff', 'pointer', 'tabindex', 'haspopup', 'expanded', 'controls', 'hasComboInside', 'insideCombo',
-  'nInputs', 'nVisInputs', 'nReadonly', 'nHiddenInputs', 'hasSelect', 'isReadonlyInput', 'placeholderAttr', 'placeholderClass', 'caret', 'arrowText', 'chips', 'txtLen', 'nWords', 'nChildren', 'logDesc', 'depth',
-  'inNav', 'inLink', 'customEl', 'labelBefore', 'sameAsParent', ...TAGS.map((t) => 'tag_' + t), ...ROLES.map((x) => 'role_' + x), ...WORDS.map((w) => 'cls_' + w), ...WORDS.slice(0, 8).map((w) => 'pcls_' + w),
-]

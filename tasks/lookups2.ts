@@ -13,55 +13,9 @@
 // The sites were chosen for having no Cloudflare, Akamai bot manager, Imperva, Sucuri or Anubis in front of their own
 // host. Every expected answer was checked on the live site on 2026-11-03 with headless Chromium through Playwright:
 // each answer page's own text passes its check and no start page's text does.
+import { date, has, month, num, thai, years } from './helpers.ts'
 import type { Task } from './types.ts'
 
-const has = (a: string, ...words: (string | RegExp)[]) => words.every((w) => (typeof w === 'string' ? a.toLowerCase().includes(w.toLowerCase()) : w.test(a)))
-const MONTHS = ['jan(uary)?', 'feb(ruary)?', 'mar(ch)?', 'apr(il)?', 'may', 'june?', 'july?', 'aug(ust)?', 'sep(t(ember)?)?', 'oct(ober)?', 'nov(ember)?', 'dec(ember)?']
-// the month names as the non-English pages write them, copied from lookups1.ts (Czech, Polish, Finnish, Hungarian,
-// Turkish, Italian, Spanish, Romanian, Swedish, Estonian, Slovenian, German, French, Portuguese, Danish, Norwegian,
-// Icelandic, Lithuanian, Slovak, Croatian, Greek, Ukrainian, Indonesian, Hebrew, Basque, Galician, Catalan, Latvian,
-// Bulgarian, Serbian, Afrikaans, Malay, Swahili, Irish and Thai; stems where a date takes the genitive, partitive or
-// locative), and for this set also the Greek March and August as the Academy of Athens writes them, with a Latin capital
-// in "Mαρτίου" and "Aύγουστο"
-const LOCAL = [
-  'leden|ledna|stycz|tammi|január|ocak|gennaio|enero|ianuarie|januari|jaanuar|januar|janvier|janeiro|janúar|sausi|siječ|ιανουαρ|січ|ב?ינואר|urtarril|xaneiro|gener|janvār|януари|јануар|eanáir|มกราคม',
-  'únor|února|lut|helmi|február|şubat|subat|febbraio|febrero|februarie|februari|veebruar|februar|février|fevrier|fevereiro|febrúar|vasari|veljač|φεβρουαρ|лют|ב?פברואר|otsail|febreiro|febrer|februār|февруари|фебруар|feabhra|กุมภาพันธ์',
-  'březen|března|marz|marca|maalis|március|mart|marzo|martie|mars|märts|marec|märz|março|marts|maret|kovo|ožuj|μαρτ|берез|ב?מרץ|martxo|març|март|maart|mac|machi|márta|มีนาคม|m[αa]ρτ',
-  'duben|dubna|kwie|huhti|április|nisan|aprile|abril|aprilie|april|aprill|avril|apríl|balandž|trav|απριλ|квіт|ב?אפריל|apiril|aprīl|април|aprili|aibreán|เมษายน',
-  'květ|maj|touko|május|mayıs|mayis|maggio|mayo|mai|maio|maí|máj|mei|geguž|svib|μα[ΐι]|трав|ב?מאי|maiatz|maig|maij|май|мај|bealtaine|พฤษภาคม',
-  'červen(?!ec)|června|czerw|kesä|június|haziran|giugno|junio|iunie|juni|juuni|junij|juin|junho|júní|jún|biržel|lipanj|lipnj|ιουν|черв|ב?יוני|ekain|xuño|juny|jūnij|юни|јун|junie|meitheamh|มิถุนายน',
-  'červenec|července|lip|heinä|július|temmuz|luglio|julio|iulie|juli|juuli|julij|juillet|julho|júlí|júl|liepos|srpanj|srpnj|ιουλ|лип|ב?יולי|uztail|xullo|juliol|jūlij|юли|јул|julie|julai|iúil|กรกฎาคม',
-  'srp|sierp|elo|augusztus|ağustos|agustos|agosto|august|augusti|avgust|août|aout|ágúst|agustus|rugpjū|kolovoz|αυγουστ|серп|ב?אוגוסט|abuztu|agost|август|augustus|ogos|agosti|lúnasa|สิงหาคม|[αa][υύ]γουστ',
-  'září|wrze|syys|szeptember|eylül|eylul|settembre|septiembre|setiembre|septembrie|september|septembre|setembro|septembra|rugsėj|rujan|rujn|σεπτεμβρ|верес|ב?ספטמבר|irail|setembre|septembr|септ|septemba|meán\\s+fómhair|กันยายน',
-  'říj|paźdz|pazdz|loka|október|ekim|ottobre|octubre|octombrie|oktober|oktoober|octobre|outubro|októbra|spali|οκτωβρ|жовт|ב?אוקטובר|urri|oktobr|октоб|октом|oktoba|deireadh\\s+fómhair|ตุลาคม',
-  'listopad|marras|november|kasım|kasim|novembre|noviembre|noiembrie|novembro|nóvember|novembra|lapkri|studen|νοεμβρ|листопад|ב?נובמבר|azaro|novembr|новем|ноем|novemba|samhain|พฤศจิกายน',
-  'prosin|grud|joulu|december|aralık|aralik|dicembre|diciembre|decembrie|detsember|dezember|décembre|decembre|dezembro|desember|decembra|gruodž|δεκεμβρ|груд|ב?דצמבר|abendu|decembro|desembre|decembr|децем|декем|disember|desemba|nollaig|ธันวาคม',
-]
-// 15 May 2015 / May 15, 2015 / 2015-05-15 / 15.05.2015 / 15 de mayo de 2015 / 2015. május 15-én / 2015년 5월 15일 /
-// 2015年5月15日 / 2015/5/15, 26 Ιουνίου του 1842, 1919 m. gruodžio 20 d., 16 tháng 5 năm 1906, 1919. gada 21. janvāris
-// and 1988年（昭和63年）7月1日 as in lookups1.ts, and for this set also 2. marraskuuta vuonna 1921 (Finnish), 1938. aasta
-// 28. jaanuaril (Estonian), 1991. 1. 23. (Korean, year first) and 19 เมษายน พ.ศ. 2469 (Thai, with the era between month
-// and year; the Thai checks turn Thai digits into Arabic ones first and also try the Buddhist-era year)
-const date = (d: number, m: number, y: number) => {
-  const dd = String(d).padStart(2, '0'), mm = String(m).padStart(2, '0'), mo = `(${MONTHS[m - 1]}|${LOCAL[m - 1]})`
-  return new RegExp(
-    `((^|[^\\d])0?${d}(st|nd|rd|th)?\\.?\\s+(of\\s+|de\\s+)?${mo}\\S*\\.?,?\\s+(de\\s+|του\\s+|vuonna\\s+|พ\\.\\s?ศ\\.\\s*|พุทธศักราช\\s*)?${y}|${mo}\\S*\\.?\\s+0?${d}(st|nd|rd|th)?,?\\s+${y}|${y}\\.?,?\\s+(m\\.\\s+)?${mo}\\S*\\.?\\s+0?${d}(?!\\d)|${y}-${mm}-${dd}|(^|[^\\d])0?${d}\\.\\s?0?${m}\\.\\s?${y}|${y}\\s*(年|년)(\\s*[（(][^）)]*[）)])?\\s*0?${m}\\s*(月|월)\\s*0?${d}\\s*(日|일)|${y}/0?${m}/0?${d}(?!\\d)|(^|[^\\d])0?${d}\\s+tháng\\s+0?${m}\\s+năm\\s+${y}|${y}\\.?\\s*(gada|aasta)\\s+0?${d}\\.\\s*${mo}|${y}\\.\\s*0?${m}\\.\\s*0?${d}(?!\\d))`,
-    'i',
-  )
-}
-// November 1999 / Nov. 1999 / 1999-11 / 11/1999 / 1919ko urrian / 1888年（明治21年）6月, and for this set also
-// "Aύγουστο του 1859" / "Αύγουστο του 1859" (Greek, so the month name need not follow a Latin word boundary),
-// "syyskuussa 2012" (Finnish) and "1781년 2월" (Korean)
-const month = (m: number, y: number) => {
-  const mm = String(m).padStart(2, '0'), mo = `(${MONTHS[m - 1]}|${LOCAL[m - 1]})`
-  return new RegExp(`((?<![a-z])${mo}\\S*\\.?,?\\s+(of\\s+|de\\s+|του\\s+)?${y}|${y}-${mm}\\b|\\b${mm}[/.]${y}|${y}ko\\s+${mo}|${y}\\s*(年|년)(\\s*[（(][^）)]*[）)])?\\s*0?${m}\\s*(月|월))`, 'i')
-}
-// a number written with or without a thousands separator: "250,000", "250 000", "250000"
-const num = (n: string) => new RegExp(`(^|[^\\d])${n.replace(/(\d)(?=(\d{3})+$)/g, '$1[\\s,.\\u00a0\\u202f]?')}(?![\\d]|[.,]\\d)`)
-// two years as a range: "1880-1885", "1880–85", "1880 to 1885"
-const years = (a: number, b: number) => new RegExp(`${a}\\.?\\s*(–|-|—|to|until|till|and|až|do)\\s*(${String(b).slice(0, 2)})?${String(b).slice(2)}(?!\\d)`, 'i')
-// Thai digits ๐–๙ as Arabic ones, so "๑๙ เมษายน พ.ศ. ๒๔๖๙" reads "19 เมษายน พ.ศ. 2469"
-const thai = (a: string) => a.replace(/[๐-๙]/g, (c) => String(c.charCodeAt(0) - 0x0e50))
 // a Thai date or year in the Gregorian or the Buddhist era (543 years later)
 const tdate = (a: string, d: number, m: number, y: number) => date(d, m, y).test(thai(a)) || date(d, m, y + 543).test(thai(a))
 const tyear = (a: string, y: number) => new RegExp(`(^|[^\\d])(${y}|${y + 543})(?!\\d)`).test(thai(a))

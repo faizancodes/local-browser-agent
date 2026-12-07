@@ -68,7 +68,12 @@ async function dead(s: Session): Promise<boolean> {
   return size < 200 || /\b404\b|not found|page not found|не найден/i.test(`${title}\n${head}`) || s.page.url().startsWith('chrome-error:')
 }
 
-export function executor(snapChars?: number, bounce = false, widgets = false, form = false, effect = false, refuse = true) {
+export interface ExecutorOptions {
+  snapChars?: number
+}
+
+export function executor(opts: ExecutorOptions = {}) {
+  const { snapChars } = opts
   // every element shown this task, by ref: what an old ref meant, to find it again
   const seen = new Map<string, Target>()
   const refresh = async (s: Session) => {
@@ -88,101 +93,82 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
     async act(s: Session, actions: AgentAction[], ops: PageOps): Promise<StepOutcome> {
       const out: StepOutcome = { records: [], extracted: [] }
       for (const [i, original] of actions.entries()) {
-        const a = { ...original } as AgentAction & { ref?: string; index?: number; values?: string[] }
+        const a = { ...original } as AgentAction & { ref?: string; values?: string[] }
         if (a.ref && !s.targets.has(a.ref)) {
           const was = seen.get(a.ref)
           const now = was ? sameElement(s.targets, was) : null
           if (now) a.ref = now
         }
-        if ((a.type as string) === 'table') {
-          const note = (await capped(s.page.evaluate(`${TABLES}(${Number(a.index) || 0}, ${JSON.stringify((a as { filter?: string }).filter ?? '')})`)).catch((e) => `Couldn't read the tables: ${String(e).slice(0, 100)}`)) as string
-          out.records.push({ action: a, ok: true, note } as Rec)
+        if (a.type === 'table') {
+          const note = (await capped(s.page.evaluate(`${TABLES}(${Number(a.index) || 0}, ${JSON.stringify(a.filter ?? '')})`)).catch((e) => `Couldn't read the tables: ${String(e).slice(0, 100)}`)) as string
+          out.records.push({ action: a, ok: true, note })
           continue
         }
-        // adversarial (advCheck): check / uncheck a box to a state, not a toggle: a plan repeated
-        // every step then leaves it as asked instead of flipping it each time
-        if ((a.type as string) === 'check' && a.ref) {
-          const on = (a as unknown as { on: boolean }).on
-          const note = await setChecked(s, a.ref, on)
-          out.records.push({ action: a, ok: !/^Couldn't/.test(note), ...(/^Couldn't/.test(note) ? { error: note } : { note }) } as Rec)
-          await settle(s)
-          if (i < actions.length - 1) await refresh(s)
-          continue
-        }
-        if ((a.type as string) === 'fill') {
-          const f = a as unknown as { label: string; value: string }
-          // form: the field found and set by code that reads the form itself, else as before
+        if (a.type === 'fill') {
           let rec: Rec | null = null
-          if (form) {
-            const fs = await capped(fields(s.page)).catch(() => [])
-            if (pick(fs, f.label, f.value)) {
-              const r = await setField(s.page, fs, f.label, f.value, (el, v) => choose(s, el, v, a))
-              rec = { action: a, ok: r.ok, ...(r.ok ? { note: `${f.label} → ${r.note}` } : { error: r.note }) } as Rec
-              // a fill code could not do leaves the page's boxes to the model's clicks
-              if (!r.ok) ((s as unknown as { refusedBoxes?: Set<string> }).refusedBoxes ??= new Set()).add(`${s.page.url()}#*`)
-            }
+          const fs = await capped(fields(s.page)).catch(() => [])
+          if (pick(fs, a.label, a.value)) {
+            const r = await setField(s.page, fs, a.label, a.value, (el, v) => choose(s, el, v, a))
+            rec = { action: a, ok: r.ok, ...(r.ok ? { note: `${a.label} → ${r.note}` } : { error: r.note }) }
+            // a fill code could not do leaves the page's boxes to the model's clicks
+            if (!r.ok) s.refusedBoxes.add(`${s.page.url()}#*`)
           }
-          rec ??= await fill(s, f.label, f.value, a, widgets)
+          rec ??= await fill(s, a.label, a.value, a)
           out.records.push(rec)
           await settle(s)
           await refresh(s)
-          // form: a field that won't take its value doesn't stop the others (each is told how it went)
-          if (!rec.ok && !(form && actions.slice(i + 1).some((x) => (x.type as string) === 'fill'))) return out
+          // a field that won't take its value doesn't stop remaining fill actions in the same reply
+          if (!rec.ok && !actions.slice(i + 1).some((x) => x.type === 'fill')) return out
           continue
         }
-        // form: a click, typing or select inside a widget the form reader drives (selectize, chosen, tagify...)
-        // goes through it: a select sets it, a click or typing is refused with the fill that sets it (the
-        // widgets set: the model clicked into the boxes and typed into their search, leaving them half set)
-        if (form && a.ref && s.targets.has(a.ref) && (a.type === 'click' || a.type === 'type' || a.type === 'select')) {
+        // a click, typing or select inside a widget the form reader drives (selectize, chosen, tagify...)
+        // goes through it: a select sets it, a click or typing is refused once with the fill that sets it
+        if (a.ref && s.targets.has(a.ref) && (a.type === 'click' || a.type === 'type' || a.type === 'select')) {
           const fs = await capped(fields(s.page)).catch(() => [])
           const loc = s.page.locator(`aria-ref=${a.ref}`)
           const local = await loc.evaluate((e) => e.closest('[data-afw]')?.getAttribute('data-afw') ?? (e.querySelectorAll('[data-afw]').length === 1 ? e.querySelector('[data-afw]')!.getAttribute('data-afw') : '') ?? '', undefined, { timeout: 1000 }).catch(() => '')
-          // in a frame its number is the frame's (set 26, Wijmo: a click in the demo frame was taken for the page's F1)
           const base = local ? frameBase(s.page, await loc.elementHandle({ timeout: 1000 }).then((h) => h.ownerFrame()).catch(() => null)) : -1
           const id = local && base >= 0 ? String(Number(local) + base) : ''
           const f = id ? fs.find((x) => String(x.id) === id && /^(widget|widgets|tags|combo|combos)$/.test(x.kind)) : undefined
-          // a page's boxes are the model's to click once a click there was refused or a fill there failed (set 23,
-          // antdv: the driver misread the box, and the model clicked the refused box until its steps ran out; set 28,
-          // EUI and Primer: the fills failed and each click on the next box was refused again)
-          const refused = ((s as unknown as { refusedBoxes?: Set<string> }).refusedBoxes ??= new Set())
-          if (f && a.type !== 'select' && (!refuse || refused.has(`${s.page.url()}#*`))) { /* falls through to the click */ }
-          else if (f) {
-            if (a.type !== 'select') refused.add(`${s.page.url()}#*`)
+          if (f && a.type !== 'select' && s.refusedBoxes.has(`${s.page.url()}#*`)) {
+            // falls through to the raw click once already refused on this page
+          } else if (f) {
+            if (a.type !== 'select') s.refusedBoxes.add(`${s.page.url()}#*`)
             if (a.type === 'select') {
               const v = (a.values ?? []).join(', ')
               const r = await setField(s.page, fs, `F${f.id}`, v, (el, x) => choose(s, el, x, a))
-              out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) } as Rec)
+              out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) })
               await settle(s)
               if (i < actions.length - 1) await refresh(s)
               continue
             }
             const whole = f.kind === 'widget' || f.kind === 'combo' ? 'the one choice it should show' : 'just the changes, as "+add, -remove" (items not named stay)'
-            out.records.push({ action: a, ok: false, error: `Not done: that is the box F${f.id} "${f.label}" (now "${f.value}"), which code sets for you: fill "F${f.id}" "${whole}". No clicking or typing in it is needed.` } as Rec)
+            out.records.push({ action: a, ok: false, error: `Not done: that is the box F${f.id} "${f.label}" (now "${f.value}"), which code sets for you: fill "F${f.id}" "${whole}". No clicking or typing in it is needed.` })
             return out
           }
         }
-        // form: a select on a field the form reader knows (a radio, a native or custom dropdown) is set by it
-        if (form && a.type === 'select' && a.ref && s.targets.has(a.ref)) {
+        // a select on a field the form reader knows (a radio, a native or custom dropdown) is set by it
+        if (a.type === 'select' && a.ref && s.targets.has(a.ref)) {
           const fs = await capped(fields(s.page)).catch(() => [])
           const mark = await s.page.locator(`aria-ref=${a.ref}`).evaluate((e) => { const inner = e.querySelectorAll('[data-af]'); return e.getAttribute('data-af') ?? (inner.length === 1 ? inner[0].getAttribute('data-af') : '') ?? '' }).catch(() => '')
           const id = mark.split(':')[0]
           if (id && fs.some((f) => String(f.id) === id)) {
             const v = a.values?.[0] ?? ''
             const r = await setField(s.page, fs, `F${id}`, v, (el, x) => choose(s, el, x, a))
-            out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) } as Rec)
+            out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${v} → ${r.note}` } : { error: r.note }) })
             await settle(s)
             if (i < actions.length - 1) await refresh(s)
             continue
           }
         }
-        // form: a click on the words beside a box or radio (which a page often doesn't link to it) sets that box
-        if (form && a.type === 'click' && a.ref && /^(text|generic|paragraph|label|StaticText)$/.test(s.targets.get(a.ref)?.role ?? '')) {
-          const words = s.targets.get(a.ref)!.name || ((s.targets.get(a.ref) as { text?: string }).text ?? '')
+        // a click on the words beside a box or radio (which a page often doesn't link to it) sets that box
+        if (a.type === 'click' && a.ref && /^(text|generic|paragraph|label|StaticText)$/.test(s.targets.get(a.ref)?.role ?? '')) {
+          const words = s.targets.get(a.ref)!.name || (s.targets.get(a.ref)?.text ?? '')
           const fs = await capped(fields(s.page)).catch(() => [])
           const box = fs.find((f) => (f.kind === 'checkbox' && match(f.label.split(': ').pop()!, words) === 3) || (f.kind === 'radio' && f.choices?.some((c) => match(c, words) === 3)))
           if (box) {
             const r = await setField(s.page, fs, `F${box.id}`, box.kind === 'radio' ? words : 'yes', (el, v) => choose(s, el, v, a))
-            out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${words} → ${r.note}` } : { error: r.note }) } as Rec)
+            out.records.push({ action: a, ok: r.ok, ...(r.ok ? { note: `${words} → ${r.note}` } : { error: r.note }) })
             await settle(s)
             if (i < actions.length - 1) await refresh(s)
             continue
@@ -192,9 +178,9 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
           const el = s.page.locator(`aria-ref=${a.ref}`)
           const native = await el.evaluate((e) => e.tagName === 'SELECT').catch(() => true)
           if (!native) {
-            // form: "Texas, Ohio" in a custom multi-select is two choices, each chosen in turn
+            // "Texas, Ohio" in a custom multi-select is two choices, each chosen in turn
             const v = a.values?.[0] ?? ''
-            const parts = form && /,\s/.test(v) && !(await s.page.getByRole('option', { name: v }).count().catch(() => 0)) ? v.split(/\s*,\s*/) : [v]
+            const parts = /,\s/.test(v) && !(await s.page.getByRole('option', { name: v }).count().catch(() => 0)) ? v.split(/\s*,\s*/) : [v]
             let rec = await choose(s, el, parts[0], a)
             for (const part of parts.slice(1)) if (rec.ok) rec = await choose(s, el, part, a)
             out.records.push(rec)
@@ -205,21 +191,17 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
           }
         }
         const before = s.page.url()
-        // effect: a link that already led to an error page isn't clicked again (set 18: "Facebook de la
-        // biblioteca" clicked twelve times, the model taking it for the menu's "La biblioteca")
-        const broken = ((s as unknown as { broken?: Map<string, string> }).broken ??= new Map())
-        const hrefNow = effect && a.type === 'click' && a.ref && broken.size ? await linkOf(s, a.ref) : ''
-        if (hrefNow && broken.has(hrefNow)) {
-          out.records.push({ action: a, ok: false, error: `Not clicked: "${broken.get(hrefNow)}" (${hrefNow}) led to an error page before. It is not the link you want: pick another one by its name.` } as Rec)
+        // a link that already led to an error page isn't clicked again
+        const hrefNow = a.type === 'click' && a.ref && s.brokenLinks.size ? await linkOf(s, a.ref) : ''
+        if (hrefNow && s.brokenLinks.has(hrefNow)) {
+          out.records.push({ action: a, ok: false, error: `Not clicked: "${s.brokenLinks.get(hrefNow)}" (${hrefNow}) led to an error page before. It is not the link you want: pick another one by its name.` })
           return out
         }
-        // effect: the page's text before a click, to tell the model when the click changed nothing (every
-        // click came back ok, and a model repeated one that did nothing until the step limit)
-        const was = effect && a.type === 'click' && a.ref ? await pageSig(s, a.ref) : ''
+        const was = a.type === 'click' && a.ref ? await pageSig(s, a.ref) : ''
         const r = await runActions(s, [a], ops)
         // a link that won't take a click (in a closed menu, under an overlay) is followed by its address
         const failed = r.records.at(-1)
-        if (bounce && a.type === 'click' && a.ref && failed && !failed.ok && /did not respond|covered|not visible|outside of the viewport/i.test(failed.error ?? '')) {
+        if (a.type === 'click' && a.ref && failed && !failed.ok && /did not respond|covered|not visible|outside of the viewport/i.test(failed.error ?? '')) {
           const href = await linkOf(s, a.ref)
           if (href && !href.startsWith('javascript:') && href.split('#')[0] !== before.split('#')[0]) {
             await s.page.goto(href, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {})
@@ -230,8 +212,6 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
           }
         }
         const last = r.records.at(-1)
-        // a menu toggle ("#") that stays on the page is followed by the same-named link of its menu, though a
-        // carousel changed the text meanwhile (bakita.go.tz)
         const toggle = was && last?.ok && s.page.url().split('#')[0] === before.split('#')[0] && /^(#.*)?$/.test(await s.page.locator(`aria-ref=${a.ref}`).evaluate((e) => e.closest('a')?.getAttribute('href') ?? 'x', undefined, { timeout: 1000 }).catch(() => 'x'))
         if (toggle) {
           const href = await linkOf(s, a.ref!)
@@ -242,7 +222,6 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
           }
         }
         if (!toggle && was && last?.ok && s.page.url().split('#')[0] === before.split('#')[0] && (await pageSig(s, a.ref!)) === was) {
-          // a link that changed nothing is followed by its address; anything else is said to have done nothing
           const href = await linkOf(s, a.ref!)
           if (href && /^https?:/.test(href) && href.split('#')[0] !== before.split('#')[0]) {
             await s.page.goto(href, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {})
@@ -250,10 +229,7 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
             last.note = `The click changed nothing, so I opened the link's address: ${href}`
           } else last.note = 'The click changed nothing on the page (no new page, no new text). Clicking it again won\'t help: use another link, navigate, or finish with what you have.'
         }
-        // effect: a click that lands on the browser's error page goes back (set 13: the same broken link clicked
-        // seven times, each time a step to find the way back)
-        // A page that fails once can be a dropped connection (nb.rs, set 18): it is opened once more first.
-        if (effect && a.type === 'click' && last?.ok && s.page.url().startsWith('chrome-error:')) {
+        if (a.type === 'click' && last?.ok && s.page.url().startsWith('chrome-error:')) {
           await s.page.goto(before, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {})
           await settle(s)
           const href = a.ref ? await linkOf(s, a.ref) : ''
@@ -263,14 +239,17 @@ export function executor(snapChars?: number, bounce = false, widgets = false, fo
             await settle(s)
             last.note = `"${name}" failed to load once; I opened it again: ${href}`
           } else {
-            if (s.page.url() !== before) await s.page.goto(before, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {}), await settle(s)
-            if (href) broken.set(href, name)
+            if (s.page.url() !== before) {
+              await s.page.goto(before, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {})
+              await settle(s)
+            }
+            if (href) s.brokenLinks.set(href, name)
             last.note = `"${name}"${href ? ` (${href})` : ''} leads to an error page (it is broken), so I went back to ${before}. Don't click it again: use another link, or navigate to a page you have seen.`
           }
         }
         out.records.push(...r.records)
         out.extracted.push(...r.extracted)
-        if (bounce && a.type === 'navigate' && r.records.every((x) => x.ok) && (await dead(s))) {
+        if (a.type === 'navigate' && r.records.every((x) => x.ok) && (await dead(s))) {
           const bad = s.page.url()
           await s.page.goto(before, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {})
           await settle(s)
@@ -414,10 +393,10 @@ export function isoDate(v: string): string | null {
   return null
 }
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-async function fill(s: Session, label: string, value: string, a: AgentAction, widgets = false): Promise<Rec> {
+async function fill(s: Session, label: string, value: string, a: AgentAction): Promise<Rec> {
   const page = s.page
   const ls = lines((await snapshot(page)).text)
-  const fields = ls.filter((l) => (FIELD.test(l.role) || (widgets && l.role === 'slider')) && l.ref)
+  const fields = ls.filter((l) => FIELD.test(l.role) && l.ref)
   // the field named so, else the first field after the text that names it
   let field = fields.map((l) => [l, says(l, label)] as const).filter(([, n]) => n).sort((x, y) => y[1] - x[1])[0]?.[0]
   let group: Line[] = []
@@ -462,38 +441,6 @@ async function fill(s: Session, label: string, value: string, a: AgentAction, wi
       const shown = await el.evaluate((e) => (e as HTMLSelectElement).selectedOptions?.[0]?.text ?? (e.closest('[class*=control]') as HTMLElement | null)?.innerText ?? e.parentElement?.parentElement?.innerText ?? '').catch(() => '')
       return { action: a, ok: true, note: `${label} → now "${String(shown).replace(/\s+/g, ' ').trim().slice(0, 80)}"` } as Rec
     }
-    // widgets: a slider is set to the number (a native range input directly, a custom one by arrow keys),
-    // and a native date input gets the date as yyyy-mm-dd, the only form it takes, from however it was written
-    if (widgets) {
-      const kind = await el.evaluate((e) => (e.tagName === 'INPUT' ? (e as HTMLInputElement).type : e.getAttribute('role') ?? '')).catch(() => '')
-      if (kind === 'range' || kind === 'slider') {
-        const want = Number(value.match(/-?\d+(\.\d+)?/)?.[0])
-        if (!Number.isFinite(want)) return { action: a, ok: false, error: `"${value}" is not a number for the slider "${label}".` } as Rec
-        if (kind === 'range')
-          await el.evaluate((e, v) => {
-            const i = e as HTMLInputElement
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(i, String(v))
-            i.dispatchEvent(new Event('input', { bubbles: true }))
-            i.dispatchEvent(new Event('change', { bubbles: true }))
-          }, want)
-        else {
-          await el.focus()
-          for (let n = 0; n < 200; n++) {
-            const now = Number(await el.getAttribute('aria-valuenow'))
-            if (!Number.isFinite(now) || now === want) break
-            await page.keyboard.press(now < want ? 'ArrowRight' : 'ArrowLeft')
-          }
-        }
-        const now = kind === 'range' ? await el.inputValue().catch(() => '') : await el.getAttribute('aria-valuenow')
-        return { action: a, ok: true, note: `${label} → now ${now}` } as Rec
-      }
-      if (/^(date|datetime-local|month)$/.test(kind)) {
-        const iso = isoDate(value)
-        if (!iso) return { action: a, ok: false, error: `Couldn't read "${value}" as a date: write it like 2001-04-12.` } as Rec
-        await el.fill(kind === 'month' ? iso.slice(0, 7) : kind === 'datetime-local' ? `${iso}T00:00` : iso, { timeout: 5000 })
-        return { action: a, ok: true, note: `${label} → now "${await el.inputValue().catch(() => '')}"` } as Rec
-      }
-    }
     // a text field; a date picker takes the date typed over its current one in its own format
     const current = await el.inputValue().catch(() => '')
     let v = value
@@ -527,19 +474,6 @@ const BOX_STATE = (e: Element) => {
     if (aria === 'true' || aria === 'false') return aria === 'true' ? 'on' : 'off'
     const icon = (e.closest('label') ?? e).querySelector('.rct-icon-half-check, .rct-icon-check, .rct-icon-uncheck')
     if (icon) return icon.classList.contains('rct-icon-half-check') ? 'half' : icon.classList.contains('rct-icon-check') ? 'on' : 'off'
-    if (box) return box.indeterminate ? 'half' : box.checked ? 'on' : 'off'
-    return 'unknown'
-}
-export async function setChecked(s: Session, ref: string, on: boolean): Promise<string> {
-  const el = s.page.locator(`aria-ref=${ref}`)
-  const state = () => el.evaluate(BOX_STATE).catch(() => 'unknown')
-  const before = await state()
-  if ((on && before === 'on') || (!on && (before === 'off' || before === 'half'))) return `already ${before === 'half' ? 'partly ticked (some of its boxes)' : before === 'on' ? 'ticked' : 'not ticked'}: left as it is`
-  try {
-    await el.click({ timeout: 3000 }).catch(() => el.click({ timeout: 3000, force: true }))
-  } catch (e) {
-    return `Couldn't ${on ? 'tick' : 'untick'} it: ${String(e).split('\n')[0].slice(0, 100)}`
-  }
-  const after = await state()
-  return `${on ? 'ticked' : 'unticked'}: now ${after === 'on' ? 'ticked' : after === 'off' ? 'not ticked' : after === 'half' ? 'partly ticked' : 'unknown state'}`
+  if (box) return box.indeterminate ? 'half' : box.checked ? 'on' : 'off'
+  return 'unknown'
 }

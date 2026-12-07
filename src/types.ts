@@ -18,7 +18,9 @@ export type AgentAction =
   | { type: 'look' } // a screenshot with the next step
   | { type: 'find'; text: string } // lines of the whole page (not only what's shown) that have these words
   | { type: 'upload'; ref: string; file: string } // one of the run's files into a file input
-  | { type: 'collect' } // every matching item on this page into the run's results
+  | { type: 'collect'; all?: boolean; filter?: string } // every matching item on this page into the run's results
+  | { type: 'fill'; label: string; value: string } // set a form field by label or F-number
+  | { type: 'table'; index: number; filter?: string } // list or read a page's data tables
   | { type: 'inspect_request'; id: number; part: 'response' | 'request' } // one of the site's API calls, read
   | { type: 'request'; method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; url: string; body: string } // an API call made from inside the page
   | { type: 'ask_user'; question: string }

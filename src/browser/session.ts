@@ -55,6 +55,9 @@ export class Session {
   unreachableHosts = new Map<string, string>()
   private connectFailures = new Map<string, number>()
   collects = 0 // collect actions this run
+  collected: unknown[] = [] // items gathered by collect during this run
+  refusedBoxes = new Set<string>() // widget boxes whose click was refused or fill failed
+  brokenLinks = new Map<string, string>() // href -> link name for links that led to error pages
   notes: string[] = [] // what happened since the last step (blocked pages, dialogs, new tabs)
   wantsLook = false // the model asked for a screenshot
   private activeIndex = 0
