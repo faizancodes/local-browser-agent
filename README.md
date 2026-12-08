@@ -79,12 +79,14 @@ All local runs below use **Qwen3.5-9B-MLX-4bit** (5.6 GB, \$0/run) with **100% g
 
 | Model / Runner | Forms (4) | Widgets (8) | Lookups (4) | **Total** | Median Time | Input / Output Tokens |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Local `Qwen3.5-9B` Base** (`local-brain.ts`, \$0) | 4 / 4 | 1 / 8 | 3 / 4 | **8 / 16 (50.0%)** | **49.9s** | 387.7k / **2,769** |
-| **Local `Qwen3.5-9B` Steered** (`AGENT_STEERING=1`, \$0) | **4 / 4** | 2 / 8 | **4 / 4** | **10 / 16 (62.5%)** | 75.7s | **309.8k (−20%)** / 3,354 |
+| **Local `Qwen3.5-9B` Base** (`local-brain.ts`, \$0) | 4 / 4 | 1 / 8 | 3 / 4 | **8 / 16 (50.0%)** | **49.9s** | 387.7k / 2,769 |
+| **Local `Qwen3.5-9B` Steered** (`AGENT_STEERING=1`, \$0) | **4 / 4** | 2 / 8 | **4 / 4** | **10 / 16 (62.5%)** | 75.7s | 309.8k / 3,354 |
+| **Local `Qwen3.5-9B` H100 8k LoRA** (pure, unfused, \$0) | 3 / 4 | 2 / 8 | **4 / 4** | **9 / 16 (56.3%)** *(3 med steps)* | 90.2s | **299.8k** / 3,560 |
+| **Local `Qwen3.5-9B` Fused H100 LoRA + Steered** (\$0) | **4 / 4** | **3 / 8** | 2 / 4† | **9 / 16** *(9/15 reachable)* | 80.9s | 315.0k / **2,245** |
 | **Claude Code CLI** (`claude-opus-5-5`, `agent-browser`) | 4 / 4 | 5 / 8 | 3 / 4\* | **12 / 16 (75.0%)** | 52.6s | 671.2k / 25,880 |
 | **Codex CLI** (`gpt-6.2-sol` high, `agent-browser`) | 4 / 4 | **7 / 8** | **4 / 4** | **15 / 16 (93.8%)** | 57.3s | 9,977.6k / 16,715 |
 
-*\*`orst.go.th` timed out on `page.goto` during Claude's run. On `h24-primeng-multiselect`, both Claude and Codex timed out at 90s while Local Steered 9B passed in 71.9s.*
+*\*`orst.go.th` timed out on `page.goto` during Claude's run; †`bnc.cat` timed out on `page.goto` during Fused+Steered's run. On `h24-primeng-multiselect`, both Claude and Codex timed out at 90s while Local 9B passed (in 3 steps on H100 LoRA).*
 
 - **Paired `dev12` (12 tasks):** Base **6/12 (50.0%)** → Generic Steered **8/12 (66.7%, +16.7 pts, −18.8% total time, −28.8% input tokens)**.
 - **Combined across 28 tasks (`dev12` + `test16`):** Base **14/28 (50.0%)** → Generic Steered **18/28 (64.3%)** — **+4 tasks flipped PASS, 0 regressions out of 14**.
@@ -97,16 +99,16 @@ All `agent-browser --cdp` runs use the exact same prompt, isolated per-task `AGE
 | --- | --- | :---: | :---: | :---: |
 | **`Qwen3.5-9B` Base** | `agent-browser --cdp` (`local-ab`) | **1 / 7 (14%)** | 44.5s | 359.9k / 2,599 |
 | **`Qwen3.5-9B` Steered** | `agent-browser --cdp` (`local-ab`) | **1 / 7 (14%)** | 38.3s (−14%) | 314.8k (−13%) / 2,460 |
-| **`Qwen3.5-9B` Steered** | **`local-brain.ts`** (compact DSL) | **3 / 7 (43%, 3×)** | 42.2s | **200.8k / 1,078 (lowest)** |
+| **`Qwen3.5-9B` Steered** | **`local-brain.ts`** (compact DSL) | **3 / 7 (43%, 3×)** | 42.2s | 200.8k / **1,078** |
+| **`Qwen3.5-9B` H100 8k Distilled LoRA** | **`local-brain.ts`** (pure, zero hooks) | **4 / 7 (57%, 4×)** | 63.9s | **188.1k** / 1,364 |
 | **Codex CLI (`gpt-6.2-sol`)** | `agent-browser --cdp` | **6 / 7 (86%)** | 63.1s | 5,575.0k / 9,213 |
 | **Claude Code CLI (`claude-opus-5-5`)** | `agent-browser --cdp` | **6 / 7 (86%)** | **14.6s** | 511.1k / 9,482 |
 
-### 3. Key Research Finding: Activation Steering vs. Small-Data Local SFT
+### 3. Key Research Findings: Steering vs. Local 1k SFT vs. Full-8k H100 Distillation
 
-We also tested distilling verified `claude-opus-5-5` teacher trajectories harvested from 20 completely disjoint `train` tasks (`18/20 PASS`, 51 training turns) via local `mlx_lm.lora` (`rank=8`, `max-seq-length=1024` to stay within 32 GB Metal RAM):
-
-- **Result:** The 51-turn clipped SFT LoRA **regressed** on both frozen benchmarks (`10/16 → 8/16` on `test16`, `3/7 → 1/7` on `webvoyager`) due to sequence-length clipping and short-output collapse.
-- **Takeaway:** In the **low-data / consumer-hardware regime**, mechanistic activation steering (65 KB vector pack, zero weight drift) reliably beats small-data gradient SFT (+12.5 to +16.7 pts, 0 regressions). Closing the remaining multi-step open-web planning gap (`3/7 → 6/7`) requires full-context (8k+) distillation on hundreds of unclipped multi-turn trajectories (e.g., on an H100).
+- **Small-data 1k-clipped local SFT regressed:** Training `mlx_lm.lora` locally on 51 single-turn snippets clipped to 1,024 tokens (to fit 32 GB Metal RAM) caused short-output collapse (`10/16 → 8/16` on `test16`, `3/7 → 1/7` on `webvoyager`). In the low-data regime, **Lodestar activation steering** (65 KB vector pack, zero weight drift) clearly beats small-data SFT (+12.5 to +16.7 pts, 0 regressions).
+- **Full-8k multi-turn H100 distillation works:** Harvesting **113 verified PASS tasks (358 full multi-turn assistant turns)** from disjoint `train` + WebVoyager-train tasks and training `Qwen/Qwen3.5-9B` at full **8,192-token context** in bf16 on an isolated Modal H100 (`scripts/modal_sft.py`, 7.8 min, ~\$0.50, `val_loss: 0.5561 → 0.3478`) pushed cold `WebVoyager` accuracy from **3/7 → 4/7 (57.1%)** (unlocking `wv-arxiv-17` in 2 steps/27.7s and `wv-espn-15` in 5 steps) and cut `test16` median steps in half (**6 → 3**).
+- **Fusing + steering basis note:** Fusing the H100 LoRA via `mlx_lm.fuse` (4.7 GB) restores native 4-bit latency; stacking *base-model* `form_fill` steering on top reached a new **3/8 unseen widgets** high on `test16` (`primeng`, `softui-choices`, `calcite`), while open-web lookups perform best with the pure H100 LoRA (or steering vectors re-fit on the fused model).
 
 ---
 
@@ -158,7 +160,10 @@ scripts/
   fit_steering.py                Contrastive direction & Token-0 linear probe trainer
   export_lora.py                 MLX-native Lodestar exact PEFT LoRA compiler (mlp.down_proj)
   claude_teacher_proxy.py        Subscription-only Claude teacher proxy for disjoint SFT harvesting
-  build_sft_dataset.py           Leak-free mlx_lm.lora SFT dataset builder (with frozen-test guard)
+  harvest_h100_sft.ts            Parallel 3-shard teacher harvester (82 train + 59 disjoint WebVoyager)
+  build_sft_dataset.py           Leak-free full-8k multi-turn SFT dataset builder (with frozen-test guard)
+  modal_sft.py                   Isolated ephemeral Modal H100 full-8k bf16 LoRA trainer (lba-qwen35-sft)
+  convert_peft_to_mlx.py         Bit-exact HuggingFace PEFT LoRA -> native MLX LoRA converter
   serve.ts / quantize.py         Memory-safe 32 GB MLX server presets & custom quantizer
   compare.ts / summary.ts        Multi-brain benchmark comparison & reporting
   setup.ts / doctor.ts / smoke.ts
