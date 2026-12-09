@@ -5,6 +5,7 @@
 // Examples:
 //   npm run serve                                            # default: qwen3.5-9b (5.6 GB, zero-lag)
 //   npm run serve -- --steered --steering steering/qwen3.5-9b.json
+//   npm run serve -- --steered --steering steering/qwen3.5-9b.json --heads steering/qwen3.5-9b-heads.json
 //   npm run serve -- --preset gemma4-e4b                     # 4.8 GB
 //   npm run serve -- --adapter path/to/lodestar-lora
 //   npm run serve -- --list
@@ -43,6 +44,7 @@ const { values } = parseArgs({
     port: { type: 'string', default: '8080' },
     adapter: { type: 'string', short: 'a' },
     steering: { type: 'string', short: 's' },
+    heads: { type: 'string' },
     steered: { type: 'boolean', default: false },
     'kv-bits': { type: 'string', default: '4' },
     'cache-mb': { type: 'string', default: '500' },
@@ -64,7 +66,7 @@ if (!model) {
   process.exit(1)
 }
 
-const useSteered = values.steered || Boolean(values.steering)
+const useSteered = values.steered || Boolean(values.steering) || Boolean(values.heads)
 const venvPy = '.venv/bin/python'
 const venvServer = '.venv/bin/mlx_lm.server'
 
@@ -81,6 +83,7 @@ if (useSteered) {
     values.port!,
     ...(values.adapter ? ['--adapter-path', values.adapter] : []),
     ...(values.steering ? ['--steering', values.steering] : []),
+    ...(values.heads ? ['--heads', values.heads] : []),
     ...(values['kv-bits'] && values['kv-bits'] !== 'none' ? ['--kv-bits', values['kv-bits']] : []),
   ]
 } else {
@@ -110,6 +113,7 @@ console.log(`Starting ${useSteered ? 'Steered MLX' : 'MLX'} server on http://127
 console.log(`Model: ${model}`)
 if (values.adapter) console.log(`LoRA adapter: ${values.adapter}`)
 if (values.steering) console.log(`Steering pack: ${values.steering}`)
+if (values.heads) console.log(`Causal head map: ${values.heads}`)
 console.log(`Command: ${bin} ${args.join(' ')}\n`)
 
 const child = spawn(bin, args, { stdio: 'inherit' })

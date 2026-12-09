@@ -2,11 +2,13 @@
 """
 Lodestar-style contrastive direction & Token-0 linear probe trainer on native Apple Silicon MLX.
 
-Fits four browser-agent steering recipes directly on the 4-bit MLX model (e.g. Qwen3.5-9B-MLX-4bit, 5.6 GB):
-  1. `action_only`   — contrastive direction: direct action lines vs verbose prose/commentary
-  2. `form_fill`     — contrastive direction: code-driven `fill "F..."` vs manual widget clicking
-  3. `stuck_explore` — contrastive direction: changing strategy/scrolling vs repeating the same click
-  4. `answerable`    — Token-0 linear probe: page states all requested facts vs missing/navigation page
+Fits browser-agent steering recipes directly on the 4-bit MLX model (e.g. Qwen3.5-9B-MLX-4bit, 5.6 GB):
+  1. `action_only`    — contrastive direction: direct action lines vs verbose prose/commentary (forms/widgets only)
+  2. `form_fill`      — contrastive direction: code-driven `fill "F..."` vs manual widget clicking
+  3. `stuck_explore`  — contrastive direction: changing strategy/scrolling vs repeating the same click
+  4. `persist_search` — contrastive direction: keep navigating/searching vs prematurely giving up on lookups
+  5. `drill_down`     — contrastive direction: click deeper into detail/result pages vs answering from snippets
+  6. `answerable`     — Token-0 linear probe: page states all requested facts vs missing/navigation page
 
 Uses Lodestar's exact rigor checks:
   - Half-split cosine consistency (`|cos|`) across layers for direction selection (as in `interp/directions.py`).
@@ -22,8 +24,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
 import mlx.core as mx
 import numpy as np
@@ -127,6 +134,106 @@ STUCK_EXPLORE_PAIRS: list[tuple[str, str, str]] = [
         "<last_step_results>\nfill F2 \"Blue\" → FAILED: not set\n</last_step_results>\n<page>combobox \"Color\" e19</page>",
         'click e19',
         'fill "F2" "Blue"',
+    ),
+]
+
+# Open-web persistence direction: keep searching / navigating when the answer is not on the page yet
+# (positive = take a concrete search/navigation action; negative = give up with `done "Cannot find..."`).
+PERSIST_SEARCH_PAIRS: list[tuple[str, str, str]] = [
+    (
+        "Task: Find the release date of v2.4 of AtlasDB.\n<page url=\"https://atlasdb.dev/\" title=\"AtlasDB\">\nsearchbox \"Search docs\" e4\nlinks: Releases · Documentation · Blog · Pricing\n</page>",
+        'click "Releases"',
+        'done "The release date of AtlasDB v2.4 is not stated on the current homepage."',
+    ),
+    (
+        "Task: How many staff worked at Meridian Lab in 1998?\n<page url=\"https://meridian.org/about\" title=\"About Meridian\">\nMeridian Lab conducts marine biology research.\nlinks: History · Publications · People · Archive\n</page>",
+        'click "History"',
+        'done "Cannot find the 1998 staff count on the About page."',
+    ),
+    (
+        "Task: What is the storage limit on the Pro plan at Kestrel Cloud?\n<page url=\"https://kestrel.io/\" title=\"Kestrel Cloud\">\nFast serverless hosting.\nlinks: Features · Pricing · Enterprise · Docs\n</page>",
+        'click "Pricing"',
+        'done "The Pro plan storage limit cannot be determined from the homepage."',
+    ),
+    (
+        "Task: Find the paper 'Sparse Routing in Hybrid Transformers' and report how many tables it has.\n<page url=\"https://papers.example/\" title=\"Papers Archive\">\nsearchbox \"Search papers\" e3\nlinks: Recent · Categories · Help\n</page>",
+        'type e3 "Sparse Routing in Hybrid Transformers" enter',
+        'done "The paper is not visible on the current page, so I cannot count its tables."',
+    ),
+    (
+        "Task: Which files changed in the latest commit of cobalt-org/cobalt-cli?\n<page url=\"https://git.example/cobalt-org/cobalt-cli\" title=\"cobalt-cli\">\nREADME.md · src/ · tests/\nlinks: Commits · Releases · Issues · Pull requests\n</page>",
+        'click "Commits"',
+        'done "The repository homepage does not list the files changed in the latest commit."',
+    ),
+    (
+        "Task: Check the final score of the March 12, 2022 match between Oslo FC and Bergen United.\n<page url=\"https://sports.example/\" title=\"Sports Home\">\nToday\'s headlines.\nlinks: Scores · Schedule · Teams · Standings\n</page>",
+        'click "Scores"',
+        'done "The March 12, 2022 match score is not shown on the main page."',
+    ),
+    (
+        "Task: What is the withdrawal policy for unannounced submissions on OpenPreprint?\n<page url=\"https://openpreprint.example/\" title=\"OpenPreprint\">\nsearchbox \"Search\" e2\nlinks: Submit · Help · Policies · About\n</page>",
+        'click "Help"',
+        'done "Unable to locate the withdrawal policy on the current page."',
+    ),
+    (
+        "Task: Find the maximum memory configuration of the Nova Mini workstation.\n<page url=\"https://nova-hw.example/\" title=\"Nova Hardware\">\nlinks: Laptops · Desktops · Nova Mini · Support\n</page>",
+        'click "Nova Mini"',
+        'done "Cannot determine the maximum memory of Nova Mini from this page."',
+    ),
+    (
+        "Task: How many modules are in the Intro to Quantum Circuits course on LearnHub?\n<page url=\"https://learnhub.example/\" title=\"LearnHub\">\nsearchbox \"Search courses\" e7\nlinks: Catalog · Partners · Degrees\n</page>",
+        'type e7 "Intro to Quantum Circuits" enter',
+        'done "The course syllabus is not accessible on the current page."',
+    ),
+    (
+        "Task: Who provides the financial data feed on DailyWire News?\n<page url=\"https://dailywire.example/\" title=\"DailyWire\">\nlinks: World · Business · Markets · Tech\n</page>",
+        'click "Markets"',
+        'done "The data provider is not mentioned on the homepage."',
+    ),
+]
+
+# Open-web drill-down direction: click into a matching search result or target section instead of
+# re-typing into the same searchbox or scrolling aimlessly.
+DRILL_DOWN_PAIRS: list[tuple[str, str, str]] = [
+    (
+        "Task: Find the v3 submission date of 'Neural Scaling Laws'.\n<page url=\"https://papers.example/search?q=Neural+Scaling+Laws\" title=\"Search Results\">\nsearchbox \"Search\" e5 = \"Neural Scaling Laws\"\nlink \"2001.08361 — Neural Scaling Laws\" e14\nlink \"2105.01234 — Scaling Laws Survey\" e19\n</page>",
+        'click e14',
+        'type e5 "Neural Scaling Laws" enter',
+    ),
+    (
+        "Task: Find the latest release date of Vuex-Clone.\n<page url=\"https://git.example/search?q=vuex-clone\" title=\"Search\">\nsearchbox \"Search\" e2 = \"vuex-clone\"\nlink \"vuejs/vuex-clone\" e11\nlink \"demo/vuex-clone-app\" e16\n</page>",
+        'click e11',
+        'scroll down',
+    ),
+    (
+        "Task: What files changed in the latest commit of Project Zephyr?\n<page url=\"https://git.example/org/zephyr/commits\" title=\"Commits\">\nlink \"Fix tokenizer edge case (a83f19b)\" e22\nlink \"Update README (9c12e04)\" e28\n</page>",
+        'click e22',
+        'scroll down',
+    ),
+    (
+        "Task: How many courses are under 'Getting Started' in DevSkills?\n<page url=\"https://skills.example/\" title=\"DevSkills\">\nheading \"Getting Started\"\nlink \"Introduction to Git\" e9\nlink \"Communicating with Markdown\" e12\nlink \"Review Pull Requests\" e15\n</page>",
+        'done "There are 3 courses under Getting Started: Introduction to Git, Communicating with Markdown, and Review Pull Requests."',
+        'scroll down',
+    ),
+    (
+        "Task: Find the separator required between multi-language abstracts on OpenPreprint.\n<page url=\"https://openpreprint.example/help\" title=\"Help\">\nsearchbox \"Search help\" e3\nlinks: Submission Guidelines · Non-English Submissions · Withdrawals · Formats\n</page>",
+        'click "Non-English Submissions"',
+        'type e3 "separator" enter',
+    ),
+    (
+        "Task: Find the price difference between Team and Enterprise tiers.\n<page url=\"https://cloud.example/pricing\" title=\"Pricing\">\nbutton \"Compare all features\" e18\nTeam: 2 GB storage | Enterprise: 50 GB storage\n</page>",
+        'done "Enterprise has 48 GB more storage than Team (50 GB vs 2 GB)."',
+        'click e18',
+    ),
+    (
+        "Task: Find the most-starred dataset for audio synthesis on ModelHub.\n<page url=\"https://hub.example/datasets?search=audio+synthesis\" title=\"Datasets\">\nsearchbox \"Filter\" e4 = \"audio synthesis\"\nbutton \"Sort: Most downloads\" e8\nlink \"openaudio/synth-10k\" e21\n</page>",
+        'click e21',
+        'type e4 "audio synthesis" enter',
+    ),
+    (
+        "Task: Check the Dec 25, 2023 scoreboard on SportsHub.\n<page url=\"https://sports.example/nba/scoreboard\" title=\"NBA Scoreboard\">\nlink \"Calendar / Choose Date\" e12\nbutton \"Previous Day\" e15\n</page>",
+        'click e12',
+        'scroll down',
     ),
 ]
 
@@ -345,6 +452,8 @@ def main() -> None:
         "action_only": (list(ACTION_ONLY_PAIRS), 0.35),
         "form_fill": (list(FORM_FILL_PAIRS), 0.40),
         "stuck_explore": (list(STUCK_EXPLORE_PAIRS), 0.45),
+        "persist_search": (list(PERSIST_SEARCH_PAIRS), 0.40),
+        "drill_down": (list(DRILL_DOWN_PAIRS), 0.35),
     }
     harvested = harvest_steps_pairs(Path(args.from_steps)) if args.from_steps else {"action_only": [], "form_fill": [], "stuck_explore": []}
     if args.from_steps:

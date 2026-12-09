@@ -663,14 +663,39 @@ export function localChatBrain(opts: LocalBrainOptions = {}): Brain {
         })
       }
 
-      // Build per-step gated Lodestar steering recipes when AGENT_STEERING=1
-      const stepSteering: string[] | undefined = config.steering
-        ? [
+      // Build task- & state-gated Lodestar steering recipes when AGENT_STEERING=1:
+      // - Form/widget tasks: `action_only` + `form_fill` (proven +14.3 pts, 0 regressions on 28 tasks)
+      // - Open-web lookup tasks: NEVER push `action_only` (brevity caused premature give-ups on WebVoyager-50);
+      //   instead fire `persist_search` while the answer is still unfound and `drill_down` on search/listing pages.
+      let stepSteering: string[] | undefined
+      if (config.steering) {
+        const isStuck = state.stagnantSteps >= 2 || looping(o.history)
+        if (config.useBipo) {
+          if (!questionTask) {
+            stepSteering = ['bipo_form', ...(isStuck ? ['stuck_explore'] : [])]
+          } else {
+            stepSteering = [
+              ...(o.step < o.maxSteps && state.knownFacts.length === 0 ? ['bipo_openweb'] : []),
+              ...(isStuck ? ['stuck_explore'] : []),
+            ]
+            if (!stepSteering.length) stepSteering = undefined
+          }
+        } else if (!questionTask) {
+          stepSteering = [
             'action_only',
-            ...(!questionTask && state.latestFields.length >= 2 ? ['form_fill'] : []),
-            ...(state.stagnantSteps >= 2 || looping(o.history) ? ['stuck_explore'] : []),
+            ...(state.latestFields.length >= 2 ? ['form_fill'] : []),
+            ...(isStuck ? ['stuck_explore'] : []),
           ]
-        : undefined
+        } else {
+          const onSearchOrList = /search|query|results|[?&]q=|commits|releases|scoreboard|help|pricing/i.test(o.url)
+          stepSteering = [
+            ...(o.step < o.maxSteps && state.knownFacts.length === 0 ? ['persist_search'] : []),
+            ...(onSearchOrList && o.step >= 2 ? ['drill_down'] : []),
+            ...(isStuck ? ['stuck_explore'] : []),
+          ]
+          if (!stepSteering.length) stepSteering = undefined
+        }
+      }
       const turnOpts = stepSteering ? { ...replyOpts, steering: stepSteering } : replyOpts
 
       let text = (await chat(turnOpts, state.messages, usage)).replace(/^(\s*)reply\s+(["“])/im, '$1done $2')

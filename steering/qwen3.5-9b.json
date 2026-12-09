@@ -39,6 +39,32 @@
       "dose": 0.45,
       "n_pairs": 4,
       "vector_key": "dir_stuck_explore"
+    },
+    "persist_search": {
+      "layers": [
+        17,
+        18,
+        19
+      ],
+      "peak_layer": 18,
+      "half_split_cos": 0.9497,
+      "contrast_norm": 24.5133,
+      "dose": 0.4,
+      "n_pairs": 10,
+      "vector_key": "dir_persist_search"
+    },
+    "drill_down": {
+      "layers": [
+        8,
+        9,
+        10
+      ],
+      "peak_layer": 9,
+      "half_split_cos": 0.6931,
+      "contrast_norm": 2.1793,
+      "dose": 0.35,
+      "n_pairs": 8,
+      "vector_key": "dir_drill_down"
     }
   },
   "probes": {

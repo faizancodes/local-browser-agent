@@ -1,5 +1,6 @@
 // Official WebVoyager golden tasks (MinorJerry/WebVoyager, data/WebVoyager_data.jsonl + reference_answer.json).
 // Selected strictly for timeless, objective ground-truth answers on public CAPTCHA-free sites.
+import { existsSync, readFileSync } from 'node:fs'
 import { has } from './helpers.ts'
 import type { Task } from './types.ts'
 
@@ -121,3 +122,67 @@ export const WEBVOYAGER_TRAIN: Task[] = [
     check: (a) => has(a, /\b30\b/, /knicks/i, /pelicans/i),
   },
 ]
+
+const WV50_QUOTAS: [string, string[], number][] = [
+  ['ArXiv', ['arxiv.org', 'info.arxiv.org'], 14],
+  ['GitHub', ['github.com', 'skills.github.com', 'docs.github.com'], 12],
+  ['ESPN', ['espn.com'], 8],
+  ['Huggingface', ['huggingface.co'], 9],
+  ['Apple', ['apple.com', 'support.apple.com'], 5],
+  ['BBC News', ['bbc.com', 'bbc.co.uk'], 2],
+]
+
+function makeGoldenMatcher(ans: string): (a: string) => boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim()
+  const stop = /^(the|and|for|with|that|this|from|are|was|have|has|not|you|your|can|all|one|two|may|any|its|into|over|under|more|less)$/
+  const tokens = norm(ans)
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !stop.test(w))
+  const unique = [...new Set(tokens)].slice(0, 6)
+  return (got: string) => {
+    const g = norm(got)
+    if (!g || g.length < 2) return false
+    if (unique.length === 0) return g.length >= 4
+    const hits = unique.filter((t) => g.includes(t)).length
+    return hits >= Math.max(1, Math.ceil(unique.length * 0.45))
+  }
+}
+
+export function loadWebVoyager50(): Task[] {
+  if (!existsSync('benchmarks/webvoyager.jsonl') || !existsSync('benchmarks/webvoyager_ref.json')) {
+    return WEBVOYAGER
+  }
+  const raw = readFileSync('benchmarks/webvoyager.jsonl', 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l) as { web_name: string; id: string; ques: string; web: string })
+  const refs = JSON.parse(readFileSync('benchmarks/webvoyager_ref.json', 'utf8')) as Record<
+    string,
+    { answers?: { id: number; type: string; ans: string }[] }
+  >
+  const byId = new Map(raw.map((r) => [r.id, r]))
+  const out: Task[] = []
+  for (const [site, allowedSites, limit] of WV50_QUOTAS) {
+    let added = 0
+    for (const a of refs[site]?.answers ?? []) {
+      if (added >= limit) break
+      if (a.type !== 'golden') continue
+      const item = byId.get(`${site}--${a.id}`)
+      if (!item) continue
+      const slug = site.toLowerCase().replace(/\s+/g, '')
+      out.push({
+        id: `wv50-${slug}-${a.id}`,
+        kind: 'lookup',
+        task: item.ques,
+        start: item.web,
+        sites: allowedSites,
+        check: makeGoldenMatcher(String(a.ans ?? '')),
+      })
+      added++
+    }
+  }
+  return out
+}
+
+export const WEBVOYAGER_50: Task[] = loadWebVoyager50()
+export const WEBVOYAGER_25_TEST: Task[] = WEBVOYAGER_50.filter((_, i) => i % 2 === 1)

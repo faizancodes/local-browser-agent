@@ -19,6 +19,8 @@ export interface ChatOptions {
   steering?: string[]
   /** Optional Token-0 probe gate (single-pass prefill + cache reuse on steered_mlx_server.py). */
   probeGate?: string
+  /** Optional PASTA grounding-head attention-logit bias alpha (overrides AGENT_PASTA_ALPHA). */
+  pastaAlpha?: number
 }
 
 interface ChatCompletionResponse {
@@ -49,25 +51,46 @@ export function addUsage(
 export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Usage): Promise<string> {
   const started = Date.now()
   const baseUrl = (opts.server ?? config.localBaseUrl).replace(/\/$/, '')
+  const thinking = Boolean(opts.thinking || config.thinking)
+  const maxTokens = thinking
+    ? Math.max(opts.maxTokens ?? 2000, config.thinkingMaxTokens)
+    : (opts.maxTokens ?? 2000)
+  const pastaAlpha = opts.pastaAlpha ?? config.pastaAlpha
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: opts.model,
       messages,
-      max_tokens: opts.maxTokens ?? 2000,
+      max_tokens: maxTokens,
       temperature: opts.temperature ?? 0,
       ...(opts.stop ? { stop: opts.stop } : {}),
       ...(opts.steering?.length
         ? {
-            steering: process.env.AGENT_STEERING_SCALE
-              ? { recipes: opts.steering, scale: Number(process.env.AGENT_STEERING_SCALE) || 1 }
-              : opts.steering,
+            steering:
+              config.steeringScale !== undefined
+                ? { recipes: opts.steering, scale: config.steeringScale }
+                : opts.steering,
           }
         : {}),
       ...(opts.probeGate ? { probe_gate: opts.probeGate } : {}),
-      think: Boolean(opts.thinking),
-      chat_template_kwargs: { enable_thinking: Boolean(opts.thinking) },
+      ...(config.adaptiveThinking
+        ? {
+            adaptive_thinking: true,
+            entropy_threshold: config.entropyThreshold,
+            thinking_budget: config.thinkingBudget,
+          }
+        : {}),
+      ...(config.dolaLayer !== undefined
+        ? {
+            dola_layer: config.dolaLayer,
+            dola_alpha: config.dolaAlpha,
+          }
+        : {}),
+      ...(pastaAlpha !== undefined && pastaAlpha !== 0 ? { pasta_alpha: pastaAlpha } : {}),
+      ...(config.bestOfN > 1 ? { best_of_n: config.bestOfN } : {}),
+      think: thinking,
+      chat_template_kwargs: { enable_thinking: thinking },
     }),
     signal: AbortSignal.timeout(300_000),
   })
@@ -82,7 +105,10 @@ export async function chat(opts: ChatOptions, messages: ChatMessage[], usage: Us
     data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
     Date.now() - started,
   )
-  return (data.choices[0]?.message.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+  return (data.choices[0]?.message.content ?? '')
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/^[\s\S]*?<\/think>\s*/i, '')
+    .trim()
 }
 
 export interface ProbeResult {

@@ -1,0 +1,114 @@
+{
+  "model": "mlx-community/Qwen3.5-9B-MLX-4bit",
+  "directions": {
+    "action_only": {
+      "layers": [
+        9,
+        10,
+        11
+      ],
+      "peak_layer": 10,
+      "half_split_cos": 0.7941,
+      "contrast_norm": 4.2347,
+      "dose": 0.35,
+      "n_pairs": 8,
+      "vector_key": "dir_action_only"
+    },
+    "form_fill": {
+      "layers": [
+        19,
+        20,
+        21
+      ],
+      "peak_layer": 20,
+      "half_split_cos": 0.7707,
+      "contrast_norm": 25.363,
+      "dose": 0.4,
+      "n_pairs": 6,
+      "vector_key": "dir_form_fill"
+    },
+    "stuck_explore": {
+      "layers": [
+        25,
+        26,
+        27
+      ],
+      "peak_layer": 26,
+      "half_split_cos": 0.6128,
+      "contrast_norm": 44.5877,
+      "dose": 0.45,
+      "n_pairs": 4,
+      "vector_key": "dir_stuck_explore"
+    },
+    "persist_search": {
+      "layers": [
+        17,
+        18,
+        19
+      ],
+      "peak_layer": 18,
+      "half_split_cos": 0.9497,
+      "contrast_norm": 24.5133,
+      "dose": 0.4,
+      "n_pairs": 10,
+      "vector_key": "dir_persist_search"
+    },
+    "drill_down": {
+      "layers": [
+        8,
+        9,
+        10
+      ],
+      "peak_layer": 9,
+      "half_split_cos": 0.6931,
+      "contrast_norm": 2.1793,
+      "dose": 0.35,
+      "n_pairs": 8,
+      "vector_key": "dir_drill_down"
+    },
+    "bipo_openweb": {
+      "layers": [
+        18
+      ],
+      "peak_layer": 18,
+      "contrast_norm": 0.5957,
+      "dose": 1.0,
+      "vector_key": "dir_bipo_openweb",
+      "method": "bipo",
+      "layer": 18,
+      "subspace_dim": 8,
+      "learned_norm": 0.5957,
+      "init_val_margin_gain": -0.0143,
+      "best_val_margin_gain": 0.0081,
+      "n_train": 17,
+      "n_val": 5
+    },
+    "bipo_form": {
+      "layers": [
+        20
+      ],
+      "peak_layer": 20,
+      "contrast_norm": 0.5936,
+      "dose": 1.0,
+      "vector_key": "dir_bipo_form",
+      "method": "bipo",
+      "layer": 20,
+      "subspace_dim": 8,
+      "learned_norm": 0.5936,
+      "init_val_margin_gain": 0.0194,
+      "best_val_margin_gain": 0.0244,
+      "n_train": 11,
+      "n_val": 3
+    }
+  },
+  "probes": {
+    "answerable": {
+      "layer": 11,
+      "bias": 0.0007,
+      "threshold": 0.45,
+      "val_auroc": 1.0,
+      "n_examples": 16,
+      "weight_key": "probe_answerable"
+    }
+  }
+}
