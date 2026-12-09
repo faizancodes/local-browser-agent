@@ -40,7 +40,7 @@ Ablating these heads *improves* factual grounding and reduces guessing:
 
 ---
 
-## 2. PASTA Attention-Logit Steering on Causal Grounding Heads (Winner)
+## 2. PASTA Attention-Logit Steering on Causal Grounding Heads
 
 Rather than adding a static vector to every token in the residual stream, **PASTA** (Post-hoc Attention Steering, implemented in [`scripts/steered_mlx_server.py`](../scripts/steered_mlx_server.py)) adds a small additive bias `pasta_alpha` (default `1.5`) directly to the pre-softmax attention logits of only the **5 causally discovered grounding heads (`L3.H4, L11.H0, L15.H1, L15.H2, L15.H11`)** on high-signal prompt spans:
 - Browser turns: `<task>`, `<last_step_results>`, `<warning>`, `<form>`, and keyword-matched `<page>` lines (capped at 35% of prompt tokens so attention sharpens rather than flattens).
@@ -57,7 +57,7 @@ Rather than adding a static vector to every token in the residual stream, **PAST
 | Configuration (Qwen3.5-9B-MLX-4bit) | Math / Logic (5) | Python Code (5) | Grounding (5) | **Total** | Wall Time | Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Base (`thinking=False`)** | 4 / 5 | 3 / 5 | 5 / 5 | **12 / 15** | 22.8s | Clean baseline |
-| **PASTA (`α=1.5` on `L3/L11/L15` grounding heads)** | **4 / 5** | **4 / 5** | **5 / 5** | **13 / 15** | **23.0s** | **All-time high, 0 regressions, +0.2s overhead** |
+| **PASTA (`α=1.5` on `L3/L11/L15` grounding heads)** | 4 / 5 | 4 / 5 | 5 / 5 | **13 / 15** | 23.0s | +1 (`code_bug`), 0 regressions, +0.2s overhead |
 | Surgical Attention-Head Scaling (`--heads`) | 3 / 5 | 4 / 5 | 5 / 5 | 12 / 15 | 21.6s | Zero latency cost |
 | KV-Cached Best-of-3 | 4 / 5 | 3 / 5 | 5 / 5 | 12 / 15 | 70.6s | 0 regressions, 3× slower |
 | DoLa (`L26, α=0.5`) + Best-of-3 | 3 / 5 | 4 / 5 | 5 / 5 | 12 / 15 | 68.5s | Fixes `code_bug` |
@@ -83,11 +83,11 @@ We fixed gating in [`agent/local-brain.ts`](../agent/local-brain.ts) (`action_on
 | System (`Qwen3.5-9B-MLX-4bit`, `local-brain.ts`) | Held-Out `wv25-test` | Median Time | Median Steps | Key Effect |
 | :--- | :---: | :---: | :---: | :--- |
 | **Base** | 10 / 25 (40.0%) | 82.0s | 6 | Baseline |
-| **Task-Gated Residual Steering** (`persist_search` + `drill_down`) | 10 / 25 (40.0%) | 84.8s | **5** | Eliminated −10 pt regression; −12.3% output tokens |
-| **Pure PASTA (`α=1.5` on `L3.H4, L11.H0, L15.H1/H2/H11`)** | **11 / 25 (44.0%)** | **81.1s** | 6 | **New high (+4 pts, faster than Base); flipped `arxiv-12` & `bbcnews-28` PASS; sped up `github-3` (`108s→71s`) & `espn-28` (`141s→73s`)** |
+| **Task-Gated Residual Steering** (`persist_search` + `drill_down`) | 10 / 25 (40.0%) | 84.8s | 5 | Removed −10 pt regression; −12.3% output tokens |
+| **Pure PASTA (`α=1.5` on `L3.H4, L11.H0, L15.H1/H2/H11`)** | 11 / 25 (44.0%) | 81.1s | 6 | +1 net (gained `arxiv-12`, `bbcnews-28`; lost `github-8`) — directional / within noise |
 
-**Why PASTA generalizes where static residual vectors plateau:**
-Residual steering adds the same constant direction regardless of what is on the page — ideal for structural habits like *"always use `fill "F..."` on forms"* (**+14.3 pts, 0 regressions across 28 unseen form/widget/lookup tasks**). Open-web lookups instead fail when the model misses relevant evidence buried inside a 5,000-token DOM snapshot. PASTA operates *inside* the causal grounding heads to sharpen attention onto the exact task-relevant evidence dynamically on every turn.
+**Takeaway on the ceiling of inference-time mech interp:**
+Residual steering reliably fixes structural habits like *"always use `fill "F..."` on forms"* (**+14.3 pts, 4 gains / 0 losses across 28 unseen tasks**). On open-web research (`wv25-test`), however, **every inference-time intervention stayed effectively flat (40–44%, +0 to +1 task out of 25)** — even PASTA's `+1/25` (2 gains vs. 1 loss) is within single-run noise. Most open-web failures on a 9B model come from multi-step search planning and query formulation limits in the base weights rather than simple attention or formatting errors, so large jumps on open-web browsing require either weight-level training (scaled multi-turn SFT/RL) or a stronger base model.
 
 ---
 

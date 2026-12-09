@@ -82,19 +82,19 @@ Run `npm run bench -- --help` for all CLI flags (`--brain`, `--suite`, `--model`
 
 All local runs below use **Qwen3.5-9B-MLX-4bit** (5.6 GB, \$0/run) with **100% generic synthetic probes/pairs** (zero overlap with `dev`, `test`, `webvoyager`, or `wv25-test`). See **[`docs/MECH_INTERP.md`](docs/MECH_INTERP.md)** for the full 128-head causal ablation map, Logit Lens analysis, Subspace-BiPO, DoLa, Best-of-3, and adaptive thinking ablations.
 
-### 1. General-Intelligence Guardrail & Held-Out Open-Web `wv25-test` (PASTA vs. Steering vs. Base)
+### 1. General-Intelligence Guardrail & Held-Out Open-Web `wv25-test` (Modest / Within Noise)
 
-Causal zero-ablation across all 128 full-attention heads ([`scripts/head_patching.py`](scripts/head_patching.py)) pinpointed **5 unanimous grounding/recovery heads** (`L3.H4`, `L11.H0`, `L15.H1`, `L15.H2`, `L15.H11` — making **Layer 15** Qwen3.5-9B's core grounding hub) and a strong late-layer hallucination driver (`L23.H14`, `−3.13` anti-hallucination margin).
+Causal zero-ablation across all 128 full-attention heads ([`scripts/head_patching.py`](scripts/head_patching.py)) identified **5 unanimous grounding/recovery heads** (`L3.H4`, `L11.H0`, `L15.H1`, `L15.H2`, `L15.H11` — clustering in **Layer 15**) and a late-layer interference head (`L23.H14`, `−3.13` anti-hallucination margin).
 
-Applying **PASTA attention-logit steering** (`AGENT_PASTA_ALPHA=1.5`, 192 KB single-token decode mask) strictly to those 5 grounding heads improved **both** general intelligence and live open-web browsing at **0% latency cost**:
+Testing **PASTA attention-logit steering** (`AGENT_PASTA_ALPHA=1.5`, 192 KB single-token decode mask) on those 5 heads was the only inference-time intervention that avoided regressions on both benchmarks, though the net accuracy gain was **+1 item on each (within single-run noise)**:
 
 | Configuration (`Qwen3.5-9B-MLX-4bit`, \$0) | General Guardrail (15 Qs) | Guardrail Time | Held-Out `wv25-test` (25 Tasks) | `wv25-test` Median Time |
 | :--- | :---: | :---: | :---: | :---: |
 | **Base (`thinking=False`)** | 12 / 15 *(4M · 3C · 5G)* | 22.8s | 10 / 25 (40.0%) | 82.0s |
 | **Task-Gated Residual Steering** (`persist_search` + `drill_down`) | 12 / 15 | — | 10 / 25 (40.0%) *(−12.3% out tok)* | 84.8s *(5 med steps)* |
-| **PASTA (`α=1.5` on `L3.H4, L11.H0, L15.H1/H2/H11`)** | **13 / 15** *(4M · **4C** · 5G)* | **23.0s** | **11 / 25 (44.0%)** | **81.1s** *(faster than Base)* |
+| **PASTA (`α=1.5` on `L3.H4, L11.H0, L15.H1/H2/H11`)** | 13 / 15 *(+1; 0 regressions)* | 23.0s | 11 / 25 (44.0%) *(+2 / −1; within noise)* | 81.1s |
 
-*Note on task gating:* On a 50-task paired A/B (`webvoyager50`), ungated `action_only` steering regressed open-web lookups (`21/50 → 16/50`, `−10 pts`) by pushing premature give-ups. Restricting `action_only` + `form_fill` strictly to form/widget tasks in [`agent/local-brain.ts`](agent/local-brain.ts) eliminated the regression completely, while PASTA pushed held-out open-web accuracy above Base.
+*Note on task gating:* On a 50-task paired A/B (`webvoyager50`), ungated `action_only` steering hurt open-web lookups (`21/50 → 16/50`, `−10 pts`) by pushing premature give-ups. Restricting `action_only` + `form_fill` strictly to form/widget tasks in [`agent/local-brain.ts`](agent/local-brain.ts) removed that regression (`10/25` vs `10/25`).
 
 ### 2. Locked Held-Out `test16` & Paired `dev12` (Forms, Complex Widgets, Multi-Fact Lookups)
 
@@ -125,11 +125,11 @@ All `agent-browser --cdp` runs use the exact same prompt, isolated per-task `AGE
 | **Codex CLI (`gpt-6.2-sol`)** | `agent-browser --cdp` | **6 / 7 (86%)** | 63.1s | 5,575.0k / 9,213 |
 | **Claude Code CLI (`claude-opus-5-5`)** | `agent-browser --cdp` | **6 / 7 (86%)** | **14.6s** | 511.1k / 9,482 |
 
-### 4. Key Takeaways: Steering vs. PASTA vs. Distillation
+### 4. Honest Takeaways: What Moved the Needle vs. What Stayed Flat
 
-- **PASTA on causal grounding heads (`L3/L11/L15`) is the strongest zero-training general win:** `13/15` on the General-Intelligence Guardrail (`+1`, 0 regressions) and `11/25` on held-out `wv25-test` (`+4 pts`, faster than Base) using a 192 KB decode mask with 0% latency overhead.
-- **Task-gated residual steering shines on structured habits:** `+14.3 pts` across 28 unseen form/widget/lookup tasks (`14/28 → 18/28`, 0 regressions) when gated strictly to its target regime (`form_fill` + `action_only` on forms; never `action_only` on open-web lookups).
-- **Full-8k multi-turn H100 distillation vs. 1k-clipped local SFT:** Clipping SFT trajectories to 1,024 tokens locally caused short-output collapse (`10/16 → 8/16`), whereas full **8,192-token** multi-turn distillation on 113 disjoint teacher tasks (`scripts/modal_sft.py`, 7.8 min H100, ~\$0.50) pushed cold `WebVoyager` from **3/7 → 4/7 (57.1%)** and halved `test16` median steps (**6 → 3**).
+- **Structured habits & speed (clear wins):** Exact-prefix KV-cache reuse delivered **82–97% cache hits** (`4.7×–18.8×` faster follow-up prefills), and task-gated residual steering improved structured forms/widgets/lookups by **+14.3 pts** across 28 unseen tasks (`14/28 → 18/28`, 4 gains / 0 losses) when restricted to its target regime.
+- **Open-web research via inference-time mech interp (flat / within noise):** Across every zero-training intervention we tested on `Qwen3.5-9B` (residual steering, Subspace-BiPO, DoLa, Best-of-3, surgical head scaling, adaptive thinking, and PASTA), open-web `wv25-test` accuracy stayed around **40–44%** (PASTA was `+1/25` — 2 gains vs. 1 loss — and `+1/15` on the General Guardrail, zero latency overhead, but statistically within noise). Inference-time activation edits can reliably steer tool/formatting habits, not invent multi-step web research capabilities missing from the 9B weights.
+- **Weight training vs. 1k-clipped local SFT:** Clipping SFT trajectories to 1,024 tokens locally caused short-output collapse (`10/16 → 8/16`), whereas full **8,192-token** multi-turn distillation on 113 disjoint teacher tasks (`scripts/modal_sft.py`, 7.8 min H100, ~\$0.50) moved cold `WebVoyager-7` from **3/7 → 4/7** and halved `test16` median steps (**6 → 3**), though still well behind frontier models (`6/7`).
 
 ---
 
